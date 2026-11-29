@@ -18,15 +18,18 @@ public:
     
     float small_yaw_offset = -0.546097f;
 
-    float max_big_yaw_torque = -6.561f;
+    float max_big_yaw_torque = 6.561f;
     float max_roll_torque = 6.640f;
     float max_small_yaw_torque = 2.000f;
-    float max_pitch_torque = -3.992f;
+    float max_pitch_torque = 3.992f;
 
     float big_yaw_torque_receive_multiple = 8.0f;
     float roll_torque_receive_multiple = 8.0f;
     float small_yaw_torque_receive_multiple = 1.0f;
     float pitch_torque_receive_multiple = 4.0f;
+
+    float big_yaw_dircetcion = -1.0f;
+    float pitch_dircetcion = -1.0f;
 };
 
 }  // namespace com

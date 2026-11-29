@@ -188,7 +188,7 @@ int main() {
         packet.pitch_target_velocity = 0.0f;
         packet.pitch_torque = 0.0f;
         // ── 变形与底盘位移 ──
-        packet.deform_control = 0;
+        packet.deform_control = 2;
         packet.displacement_target_velocity_x = 0.0f;
         packet.displacement_target_velocity_y = 0.0f;
 
