@@ -17,6 +17,7 @@ public:
     mcu::ReceivePacket processReceive(const mcu::ReceivePacket& packet);
     
     float small_yaw_offset = -0.546097f;
+    float pitch_offset = -0.127965f;
 
     float max_big_yaw_torque = 6.561f;
     float max_roll_torque = 6.640f;
