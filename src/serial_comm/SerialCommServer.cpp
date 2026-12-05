@@ -22,7 +22,7 @@ void applyVisionTimeoutDefaults(SerialSendData& data) {
     data.fire_control.fire = 0;
 
     AxisControlData& axes = data.axes;
-    axes.yaw_big_mode = com::mcu::AXIS_MODE_TORQUE_PLUS_PID;
+    axes.yaw_big_mode = com::mcu::AXIS_MODE_TORQUE_ONLY;
     axes.yaw_big_target_position = 0.0;
     axes.yaw_big_target_velocity = 0.0f;
     axes.yaw_big_torque = 0.0f;
