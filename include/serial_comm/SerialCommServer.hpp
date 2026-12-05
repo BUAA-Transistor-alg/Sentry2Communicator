@@ -6,6 +6,11 @@
 //   · 以 kSendRateHz（300Hz）为周期组装 com::mcu::SendPacket 发给电控，
 //     同时把一份完整快照（AllInfo）发布到共享内存供客户端读取
 //   · 通过 IPC 服务端接收视觉写入与导航写入，写入范围由两种写入结构体区分
+//   · 视觉写入超时保底: 构造后尚未收到视觉写入、或连续 vision_timeout_seconds
+//     （默认 kVisionTimeoutSeconds，1s）未收到视觉写入时，把实际发送给电控的包与
+//     发布快照中的 send_data 都换成保底控制量——roll 轴 AXIS_MODE_TORQUE_ONLY，
+//     其余三轴 AXIS_MODE_TORQUE_PLUS_PID，四轴目标位置、目标速度、力矩全为 0，
+//     friction_wheel_enable 与 fire 为 0；变形与底盘位移属于导航写入范围，不受影响
 //
 // 频率保持方式与参考工程 TorqueControllerForBigSmallYaw_v2 一致:
 //   每轮重新取 now() 作为起点再 sleep_until(start + 周期)，误差不跨轮累积；
@@ -27,6 +32,9 @@
 namespace s2c {
 namespace serial_comm {
 
+// 视觉写入超时阈值默认值（秒）: 初始或连续该时长未收到视觉写入时发送保底控制量
+constexpr double kVisionTimeoutSeconds = 1.0;
+
 class SerialCommServer {
 public:
     struct Config {
@@ -34,6 +42,7 @@ public:
         std::string mcu_port;                     // 空串: 按 USB iProduct 筛选
         std::string imu_port;                     // 空串: 按 USB iProduct 筛选
         double send_rate_hz = kSendRateHz;        // 向串口发送与发布快照的频率
+        double vision_timeout_seconds = kVisionTimeoutSeconds;  // 视觉写入超时阈值（秒）
     };
 
     static Config defaultConfig() { return Config{}; }
@@ -59,6 +68,7 @@ private:
         double last_mcu_receive_time = 0.0;
         double last_imu_receive_time = 0.0;
         double last_vision_write_time = 0.0;
+        bool   has_vision_write = false;   // 是否至少收到过一次视觉写入（初始无写入时按超时处理）
         double last_nav_write_time = 0.0;
     };
 
@@ -71,6 +81,7 @@ private:
     std::mutex state_mutex_;
     Maintained state_;
     double send_rate_hz_;
+    double vision_timeout_seconds_;
     FrameRateCounter send_fps_counter_{300};   // sendLoop 实际帧率（300 帧滑动窗口，300Hz 下约 1s）
 
     ipc::IpcServer ipc_server_;

@@ -11,8 +11,43 @@
 namespace s2c {
 namespace serial_comm {
 
+namespace {
+
+// 视觉写入超时时的保底控制量:
+//   roll 轴只施加力矩（力矩为 0，电机不受力即自由），其余三轴力矩 + 位置/速度内环并保持零位;
+//   四轴目标位置、目标速度、力矩全为 0，摩擦轮与发射关闭。
+//   变形与底盘位移由导航写入，不属于视觉超时范围。
+void applyVisionTimeoutDefaults(SerialSendData& data) {
+    data.fire_control.friction_wheel_enable = 0;
+    data.fire_control.fire = 0;
+
+    AxisControlData& axes = data.axes;
+    axes.yaw_big_mode = com::mcu::AXIS_MODE_TORQUE_PLUS_PID;
+    axes.yaw_big_target_position = 0.0;
+    axes.yaw_big_target_velocity = 0.0f;
+    axes.yaw_big_torque = 0.0f;
+
+    axes.roll_mode = com::mcu::AXIS_MODE_TORQUE_ONLY;
+    axes.roll_target_position = 0.0f;
+    axes.roll_target_velocity = 0.0f;
+    axes.roll_torque = 0.0f;
+
+    axes.yaw_small_mode = com::mcu::AXIS_MODE_TORQUE_PLUS_PID;
+    axes.yaw_small_target_position = 0.0f;
+    axes.yaw_small_target_velocity = 0.0f;
+    axes.yaw_small_torque = 0.0f;
+
+    axes.pitch_mode = com::mcu::AXIS_MODE_TORQUE_PLUS_PID;
+    axes.pitch_target_position = 0.0f;
+    axes.pitch_target_velocity = 0.0f;
+    axes.pitch_torque = 0.0f;
+}
+
+}  // namespace
+
 SerialCommServer::SerialCommServer(const Config& config)
     : send_rate_hz_(config.send_rate_hz)
+    , vision_timeout_seconds_(config.vision_timeout_seconds)
     , ipc_server_(config.shm_name)
     , mcu_serial_([this](const com::mcu::ReceivePacket& packet) { onMcuReceive(packet); },
                   false, config.mcu_port)
@@ -20,6 +55,9 @@ SerialCommServer::SerialCommServer(const Config& config)
                   false, config.imu_port) {
     if (!std::isfinite(send_rate_hz_) || send_rate_hz_ <= 0.0) {
         throw std::invalid_argument("SerialCommServer: 发送频率必须为有限正值");
+    }
+    if (!std::isfinite(vision_timeout_seconds_) || vision_timeout_seconds_ <= 0.0) {
+        throw std::invalid_argument("SerialCommServer: 视觉写入超时阈值必须为有限正值");
     }
     // 串口收发线程在构造末尾启动；此时全部成员都已构造完成
     mcu_serial_.startWorker();
@@ -94,6 +132,7 @@ void SerialCommServer::onVisWrite(const VisWrite& write) {
     state_.send_data.axes = write.serial.axes;
     state_.vis_to_nav = write.vision_to_nav;
     state_.last_vision_write_time = steadySeconds(std::chrono::steady_clock::now());
+    state_.has_vision_write = true;
 }
 
 void SerialCommServer::onNavWrite(const NavWrite& write) {
@@ -120,44 +159,51 @@ void SerialCommServer::sendLoop() {
         AllInfo info{};   // 值初始化，避免结构体填充字节把不确定数据发布到共享内存
         {
             std::lock_guard<std::mutex> lock(state_mutex_);
-            packet.friction_wheel_enable = state_.send_data.fire_control.friction_wheel_enable;
-            packet.fire = state_.send_data.fire_control.fire;
+            const double now = steadySeconds(std::chrono::steady_clock::now());
+            // 视觉写入超出容忍时间（含构造后尚未收到过写入）时，实际发送与发布内容都换成保底控制量
+            const bool vision_alive = state_.has_vision_write
+                && now - state_.last_vision_write_time < vision_timeout_seconds_;
+            SerialSendData send_data = state_.send_data;
+            if (!vision_alive) applyVisionTimeoutDefaults(send_data);
 
-            packet.yaw_big_mode = state_.send_data.axes.yaw_big_mode;
-            packet.yaw_big_target_position = state_.send_data.axes.yaw_big_target_position;
-            packet.yaw_big_target_velocity = state_.send_data.axes.yaw_big_target_velocity;
-            packet.yaw_big_torque = state_.send_data.axes.yaw_big_torque;
+            packet.friction_wheel_enable = send_data.fire_control.friction_wheel_enable;
+            packet.fire = send_data.fire_control.fire;
 
-            packet.roll_mode = state_.send_data.axes.roll_mode;
-            packet.roll_target_position = state_.send_data.axes.roll_target_position;
-            packet.roll_target_velocity = state_.send_data.axes.roll_target_velocity;
-            packet.roll_torque = state_.send_data.axes.roll_torque;
+            packet.yaw_big_mode = send_data.axes.yaw_big_mode;
+            packet.yaw_big_target_position = send_data.axes.yaw_big_target_position;
+            packet.yaw_big_target_velocity = send_data.axes.yaw_big_target_velocity;
+            packet.yaw_big_torque = send_data.axes.yaw_big_torque;
 
-            packet.yaw_small_mode = state_.send_data.axes.yaw_small_mode;
-            packet.yaw_small_target_position = state_.send_data.axes.yaw_small_target_position;
-            packet.yaw_small_target_velocity = state_.send_data.axes.yaw_small_target_velocity;
-            packet.yaw_small_torque = state_.send_data.axes.yaw_small_torque;
+            packet.roll_mode = send_data.axes.roll_mode;
+            packet.roll_target_position = send_data.axes.roll_target_position;
+            packet.roll_target_velocity = send_data.axes.roll_target_velocity;
+            packet.roll_torque = send_data.axes.roll_torque;
 
-            packet.pitch_mode = state_.send_data.axes.pitch_mode;
-            packet.pitch_target_position = state_.send_data.axes.pitch_target_position;
-            packet.pitch_target_velocity = state_.send_data.axes.pitch_target_velocity;
-            packet.pitch_torque = state_.send_data.axes.pitch_torque;
+            packet.yaw_small_mode = send_data.axes.yaw_small_mode;
+            packet.yaw_small_target_position = send_data.axes.yaw_small_target_position;
+            packet.yaw_small_target_velocity = send_data.axes.yaw_small_target_velocity;
+            packet.yaw_small_torque = send_data.axes.yaw_small_torque;
 
-            packet.deform_control = state_.send_data.deform_chassis.deform_control;
+            packet.pitch_mode = send_data.axes.pitch_mode;
+            packet.pitch_target_position = send_data.axes.pitch_target_position;
+            packet.pitch_target_velocity = send_data.axes.pitch_target_velocity;
+            packet.pitch_torque = send_data.axes.pitch_torque;
+
+            packet.deform_control = send_data.deform_chassis.deform_control;
             packet.displacement_target_velocity_x =
-                state_.send_data.deform_chassis.displacement_target_velocity_x;
+                send_data.deform_chassis.displacement_target_velocity_x;
             packet.displacement_target_velocity_y =
-                state_.send_data.deform_chassis.displacement_target_velocity_y;
+                send_data.deform_chassis.displacement_target_velocity_y;
             packet.displacement_target_velocity_yaw =
-                state_.send_data.deform_chassis.displacement_target_velocity_yaw;
+                send_data.deform_chassis.displacement_target_velocity_yaw;
 
 
-            info.send_data = state_.send_data;
+            info.send_data = send_data;
             info.mcu_data = state_.mcu_packet;
             info.imu_data = state_.imu_packet;
             info.vis_to_nav = state_.vis_to_nav;
             info.nav_to_vision = state_.nav_to_vision;
-            info.server_info.timestamp = steadySeconds(std::chrono::steady_clock::now());
+            info.server_info.timestamp = now;
             info.server_info.send_rate_hz = send_fps_counter_.fps();
             info.server_info.last_mcu_receive_time = state_.last_mcu_receive_time;
             info.server_info.last_imu_receive_time = state_.last_imu_receive_time;

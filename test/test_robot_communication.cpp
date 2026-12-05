@@ -1,12 +1,13 @@
 // test_robot_communication.cpp — MCU/IMU 两路串口组合类端到端测试
 //
 // 用两个 pty 对分别接在 MCU 与 IMU 串口上，验证:
-//   · 收到的 MCU 原始包进入快照，处理前原始包同时保留（预处理器当前原样返回）
+//   · 收到的 MCU 原始包进入快照，处理前原始包同时保留，处理后包经 McuDataPreprocessor 映射
 //   · 四轴温度、底盘 IMU、状态位与裁判系统数据段原样透传
 //   · IMU 包原样进入快照
-//   · 发送 MCU 包时补 CRC8，字段原样发出
+//   · 发送 MCU 包时经 McuDataPreprocessor 映射后补 CRC8
 //   · IMU 心跳发送帧的帧头与 CRC32
 #include "Communications.hpp"
+#include "McuDataPreprocessor.h"
 #include "test_support.hpp"
 
 #include <chrono>
@@ -66,6 +67,17 @@ com::mcu::ReceivePacket sampleRawMcuPacket() {
     return packet;
 }
 
+// RobotCommunication 内部使用默认构造的 McuDataPreprocessor，标定参数都是类内初始值
+com::mcu::ReceivePacket expectedReceivedPacket(const com::mcu::ReceivePacket& raw) {
+    com::McuDataPreprocessor preprocessor;
+    return preprocessor.processReceive(raw);
+}
+
+com::mcu::SendPacket expectedSentPacket(const com::mcu::SendPacket& request) {
+    com::McuDataPreprocessor preprocessor;
+    return preprocessor.processSend(request);
+}
+
 com::imu::ReceivePacket sampleImuPacket() {
     com::imu::ReceivePacket packet{};
     packet.gx = 0.1f;
@@ -114,19 +126,20 @@ void testReceiveAndSend() {
     // 处理前原始包
     S2C_CHECK(data.raw_mcu_packet.pitch_position == 32780.0f);
     S2C_CHECK(data.raw_mcu_packet.yaw_big_position == 1.0);
-    // 处理后包（预处理器当前原样返回）
-    S2C_CHECK(data.mcu_packet.pitch_position == 32780.0f);
-    S2C_CHECK(nearlyEqual(data.mcu_packet.pitch_velocity, 5.0, 1e-6));
-    S2C_CHECK(nearlyEqual(data.mcu_packet.pitch_torque, 0.5, 1e-6));
-    S2C_CHECK(data.mcu_packet.yaw_big_position == 1.0);
-    S2C_CHECK(data.mcu_packet.yaw_big_velocity == 2.0f);
-    S2C_CHECK(data.mcu_packet.yaw_big_torque == 3.0f);
-    S2C_CHECK(nearlyEqual(data.mcu_packet.roll_position, 0.25, 1e-6));
-    S2C_CHECK(nearlyEqual(data.mcu_packet.roll_velocity, 0.75, 1e-6));
-    S2C_CHECK(nearlyEqual(data.mcu_packet.roll_torque, -1.25, 1e-6));
-    S2C_CHECK(data.mcu_packet.yaw_small_position == 2.0f);
-    S2C_CHECK(nearlyEqual(data.mcu_packet.yaw_small_velocity, 3.0, 1e-6));
-    S2C_CHECK(nearlyEqual(data.mcu_packet.yaw_small_torque, -4.0, 1e-6));
+    // 处理后包（经 McuDataPreprocessor::processReceive 映射）
+    const com::mcu::ReceivePacket expected_mcu = expectedReceivedPacket(sampleRawMcuPacket());
+    S2C_CHECK(data.mcu_packet.pitch_position == expected_mcu.pitch_position);
+    S2C_CHECK(data.mcu_packet.pitch_velocity == expected_mcu.pitch_velocity);
+    S2C_CHECK(data.mcu_packet.pitch_torque == expected_mcu.pitch_torque);
+    S2C_CHECK(data.mcu_packet.yaw_big_position == expected_mcu.yaw_big_position);
+    S2C_CHECK(data.mcu_packet.yaw_big_velocity == expected_mcu.yaw_big_velocity);
+    S2C_CHECK(data.mcu_packet.yaw_big_torque == expected_mcu.yaw_big_torque);
+    S2C_CHECK(data.mcu_packet.roll_position == expected_mcu.roll_position);
+    S2C_CHECK(data.mcu_packet.roll_velocity == expected_mcu.roll_velocity);
+    S2C_CHECK(data.mcu_packet.roll_torque == expected_mcu.roll_torque);
+    S2C_CHECK(data.mcu_packet.yaw_small_position == expected_mcu.yaw_small_position);
+    S2C_CHECK(data.mcu_packet.yaw_small_velocity == expected_mcu.yaw_small_velocity);
+    S2C_CHECK(data.mcu_packet.yaw_small_torque == expected_mcu.yaw_small_torque);
     // 温度、底盘 IMU 与状态位
     S2C_CHECK(data.mcu_packet.pitch_temperature == 47);
     S2C_CHECK(data.mcu_packet.yaw_big_temperature == 45);
@@ -185,10 +198,13 @@ void testReceiveAndSend() {
 
     com::mcu::SendPacket sent_packet{};
     std::memcpy(&sent_packet, sent.data(), sizeof(sent_packet));
-    S2C_CHECK(sent_packet.pitch_target_position == 1.0f);
-    S2C_CHECK(sent_packet.yaw_big_target_position == -0.5);
-    S2C_CHECK(sent_packet.yaw_small_target_position == 0.25f);
-    S2C_CHECK(nearlyEqual(sent_packet.roll_target_position, -0.125, 1e-6));
+    // 请求值经 McuDataPreprocessor::processSend 映射后写往串口
+    const com::mcu::SendPacket expected_sent = expectedSentPacket(outgoing);
+    S2C_CHECK(sent_packet.pitch_target_position == expected_sent.pitch_target_position);
+    S2C_CHECK(sent_packet.yaw_big_target_position == expected_sent.yaw_big_target_position);
+    S2C_CHECK(sent_packet.yaw_small_target_position == expected_sent.yaw_small_target_position);
+    S2C_CHECK(nearlyEqual(sent_packet.roll_target_position,
+                          expected_sent.roll_target_position, 1e-6));
     S2C_CHECK(sent_packet.deform_control == 0x0A);
     S2C_CHECK(sent_packet.displacement_target_velocity_x == 0.5f);
     S2C_CHECK(sent_packet.displacement_target_velocity_y == -0.25f);
@@ -225,16 +241,20 @@ void testLatestSampleWins() {
     for (uint8_t step = 1; step <= 3; ++step) {
         com::mcu::ReceivePacket packet = sampleRawMcuPacket();
         packet.yaw_big_position = static_cast<double>(step);
+        const com::mcu::ReceivePacket expected = expectedReceivedPacket(packet);
         const auto frame = makeMcuReceiveFrame(packet);
         writeAll(mcu_pty.master_fd, frame.data(), frame.size());
         S2C_CHECK(waitFor([&] {
             return comm.getLatestData().mcu_packet.yaw_big_position
-                == static_cast<double>(step);
+                == expected.yaw_big_position;
         }, std::chrono::milliseconds(1000)));
     }
 
+    com::mcu::ReceivePacket final_packet = sampleRawMcuPacket();
+    final_packet.yaw_big_position = 3.0;
     const com::RobotCommunication::LatestData data = comm.getLatestData();
-    S2C_CHECK(data.mcu_packet.yaw_big_position == 3.0);
+    S2C_CHECK(data.mcu_packet.yaw_big_position
+              == expectedReceivedPacket(final_packet).yaw_big_position);
 
     comm.stop();
     closePtyPair(mcu_pty);

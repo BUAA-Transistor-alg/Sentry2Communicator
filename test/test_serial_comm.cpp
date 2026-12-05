@@ -2,10 +2,12 @@
 //
 // 用 pty 对模拟电控串口与 IMU 串口，验证:
 //   · 视觉写入火控/四轴与视觉向导航通信、导航写入变形与底盘位移与导航向视觉通信
+//   · 视觉写入超时保底: 初始与连续超过阈值未收到视觉写入时发送保底控制量，收到后恢复
 //   · 服务端按 300Hz 向串口发送维护的数据（内容与频率）
 //   · 服务端接收电控/IMU 数据并更新最新版本与时间戳
 //   · 客户端两种读取方法都拿到 6 个结构体的完整快照
 //   · 视觉/导航写入范围互不影响、并发写入互不破坏
+#include "McuDataPreprocessor.h"
 #include "SerialCommClient.hpp"
 #include "serial_comm/SerialCommServer.hpp"
 #include "test_support.hpp"
@@ -268,10 +270,152 @@ com::mcu::SendPacket buildExpectedSendPacket(const serial_comm::VisWrite& vis_wr
     return packet;
 }
 
+// 视觉写入超时保底的轴取值: roll 仅力矩，其余三轴力矩 + 内环，四轴控制量全为 0
+bool hasVisionTimeoutAxes(const serial_comm::AxisControlData& axes) {
+    return axes.yaw_big_mode == com::mcu::AXIS_MODE_TORQUE_PLUS_PID
+        && axes.yaw_big_target_position == 0.0
+        && axes.yaw_big_target_velocity == 0.0f
+        && axes.yaw_big_torque == 0.0f
+        && axes.roll_mode == com::mcu::AXIS_MODE_TORQUE_ONLY
+        && axes.roll_target_position == 0.0f
+        && axes.roll_target_velocity == 0.0f
+        && axes.roll_torque == 0.0f
+        && axes.yaw_small_mode == com::mcu::AXIS_MODE_TORQUE_PLUS_PID
+        && axes.yaw_small_target_position == 0.0f
+        && axes.yaw_small_target_velocity == 0.0f
+        && axes.yaw_small_torque == 0.0f
+        && axes.pitch_mode == com::mcu::AXIS_MODE_TORQUE_PLUS_PID
+        && axes.pitch_target_position == 0.0f
+        && axes.pitch_target_velocity == 0.0f
+        && axes.pitch_torque == 0.0f;
+}
+
+// 保底控制量生效时发布快照中的火控与四轴
+bool hasVisionTimeoutSendData(const serial_comm::SerialSendData& send_data) {
+    return send_data.fire_control.friction_wheel_enable == 0
+        && send_data.fire_control.fire == 0
+        && hasVisionTimeoutAxes(send_data.axes);
+}
+
+// 视觉超时保底的请求值: 四轴模式按要求设置，目标位置/目标速度/力矩全为 0，火控关闭
+com::mcu::SendPacket buildVisionTimeoutPacket() {
+    com::mcu::SendPacket packet{};
+    packet.yaw_big_mode = com::mcu::AXIS_MODE_TORQUE_PLUS_PID;
+    packet.roll_mode = com::mcu::AXIS_MODE_TORQUE_ONLY;
+    packet.yaw_small_mode = com::mcu::AXIS_MODE_TORQUE_PLUS_PID;
+    packet.pitch_mode = com::mcu::AXIS_MODE_TORQUE_PLUS_PID;
+    return packet;
+}
+
+// 请求值经 McuDataPreprocessor::processSend 映射后实际写往串口的包。
+// 服务端使用默认构造的预处理器，标定参数都是类内初始值，因此这里同样默认构造。
+com::mcu::SendPacket toWirePacket(const com::mcu::SendPacket& request) {
+    com::McuDataPreprocessor preprocessor;
+    return preprocessor.processSend(request);
+}
+
+// 电控包经 McuDataPreprocessor::processReceive 处理后服务端发布的内容
+com::mcu::ReceivePacket toProcessedReceivePacket(const com::mcu::ReceivePacket& raw) {
+    com::McuDataPreprocessor preprocessor;
+    return preprocessor.processReceive(raw);
+}
+
 }  // namespace
 
 int main() {
     using namespace s2c;
+
+    // ── 视觉写入超时保底（默认阈值 1s）──
+    // 初始尚未收到视觉写入、连续超过阈值未收到视觉写入: 实际发送与发布快照都是保底控制量;
+    // 收到视觉写入后立即恢复为视觉写入值。
+    {
+        const std::string timeout_shm = "/s2c_test_vis_timeout_" + std::to_string(::getpid());
+        s2c_test::PtyPair timeout_mcu_pty = s2c_test::makePtyPair();
+        s2c_test::PtyPair timeout_imu_pty = s2c_test::makePtyPair();
+        serial_comm::SerialCommServer::Config timeout_config;   // vision_timeout_seconds 用默认 1s
+        timeout_config.shm_name = timeout_shm;
+        timeout_config.mcu_port = timeout_mcu_pty.slave_path;
+        timeout_config.imu_port = timeout_imu_pty.slave_path;
+        S2C_CHECK(timeout_config.vision_timeout_seconds == serial_comm::kVisionTimeoutSeconds);
+
+        serial_comm::SerialCommServer timeout_server(timeout_config);
+        McuSendFrameReader timeout_reader(timeout_mcu_pty.master_fd);
+        timeout_server.start();
+        serial_comm::SerialCommClient timeout_client(timeout_shm);
+        const com::mcu::SendPacket timeout_wire = toWirePacket(buildVisionTimeoutPacket());
+
+        // 初始: 尚未收到视觉写入
+        S2C_CHECK(waitFor([&] {
+            const auto snapshot = timeout_reader.snapshot();
+            return snapshot.has_packet
+                && std::memcmp(&snapshot.packet, &timeout_wire, sizeof(timeout_wire) - 1) == 0;
+        }, std::chrono::milliseconds(2000)));
+        serial_comm::AllInfo timeout_info{};
+        S2C_CHECK(timeout_client.vis_get_all_info(timeout_info));
+        S2C_CHECK(hasVisionTimeoutSendData(timeout_info.send_data));
+        S2C_CHECK(timeout_info.server_info.last_vision_write_time == 0.0);
+
+        // 收到视觉写入: 实际发送与发布快照恢复为视觉写入值
+        const serial_comm::VisWrite timeout_vis_write = makeInitialVisWrite();
+        const com::mcu::SendPacket timeout_vis_expected = toWirePacket(
+            buildExpectedSendPacket(timeout_vis_write, serial_comm::NavWrite{}));
+        S2C_CHECK(timeout_client.vis_write(timeout_vis_write));
+        S2C_CHECK(waitFor([&] {
+            const auto snapshot = timeout_reader.snapshot();
+            return snapshot.has_packet
+                && std::memcmp(&snapshot.packet, &timeout_vis_expected,
+                               sizeof(timeout_vis_expected) - 1) == 0;
+        }, std::chrono::milliseconds(2000)));
+        S2C_CHECK(waitFor([&] {
+            return timeout_client.vis_get_all_info(timeout_info)
+                && std::memcmp(&timeout_info.send_data.axes, &timeout_vis_write.serial.axes,
+                               sizeof(timeout_vis_write.serial.axes)) == 0
+                && timeout_info.send_data.fire_control.friction_wheel_enable == 1;
+        }, std::chrono::milliseconds(2000)));
+
+        // 连续超过 1s 未收到视觉写入: 实际发送与发布快照回到保底控制量
+        S2C_CHECK(waitFor([&] {
+            const auto snapshot = timeout_reader.snapshot();
+            return snapshot.has_packet
+                && std::memcmp(&snapshot.packet, &timeout_wire, sizeof(timeout_wire) - 1) == 0;
+        }, std::chrono::milliseconds(3000)));
+        S2C_CHECK(timeout_client.vis_get_all_info(timeout_info));
+        S2C_CHECK(hasVisionTimeoutSendData(timeout_info.send_data));
+
+        // 再次收到视觉写入后恢复
+        S2C_CHECK(timeout_client.vis_write(timeout_vis_write));
+        S2C_CHECK(waitFor([&] {
+            const auto snapshot = timeout_reader.snapshot();
+            return snapshot.has_packet
+                && std::memcmp(&snapshot.packet, &timeout_vis_expected,
+                               sizeof(timeout_vis_expected) - 1) == 0;
+        }, std::chrono::milliseconds(2000)));
+
+        // 视觉超时只覆盖视觉写入范围: 导航写入的变形与底盘位移照常发送
+        const serial_comm::NavWrite timeout_nav_write = makeInitialNavWrite();
+        S2C_CHECK(timeout_client.nav_write(timeout_nav_write));
+        com::mcu::SendPacket timeout_with_nav = buildVisionTimeoutPacket();
+        timeout_with_nav.deform_control =
+            timeout_nav_write.serial.deform_chassis.deform_control;
+        timeout_with_nav.displacement_target_velocity_x =
+            timeout_nav_write.serial.deform_chassis.displacement_target_velocity_x;
+        timeout_with_nav.displacement_target_velocity_y =
+            timeout_nav_write.serial.deform_chassis.displacement_target_velocity_y;
+        timeout_with_nav.displacement_target_velocity_yaw =
+            timeout_nav_write.serial.deform_chassis.displacement_target_velocity_yaw;
+        const com::mcu::SendPacket timeout_with_nav_wire = toWirePacket(timeout_with_nav);
+        S2C_CHECK(waitFor([&] {
+            const auto snapshot = timeout_reader.snapshot();
+            return snapshot.has_packet
+                && std::memcmp(&snapshot.packet, &timeout_with_nav_wire,
+                               sizeof(timeout_with_nav_wire) - 1) == 0;
+        }, std::chrono::milliseconds(3000)));
+
+        timeout_reader.stop();
+        timeout_server.stop();
+        s2c_test::closePtyPair(timeout_mcu_pty);
+        s2c_test::closePtyPair(timeout_imu_pty);
+    }
 
     const std::string shm_name = "/s2c_test_serial_comm_" + std::to_string(::getpid());
     s2c_test::PtyPair mcu_pty = s2c_test::makePtyPair();
@@ -281,6 +425,9 @@ int main() {
     config.shm_name = shm_name;
     config.mcu_port = mcu_pty.slave_path;
     config.imu_port = imu_pty.slave_path;
+    // 主体用例要在检查期间保持视觉写入值，超时阈值取远大于测试时长；
+    // 默认 1s 阈值下的超时行为由前面的独立用例覆盖，初始无写入时仍按保底值发送。
+    config.vision_timeout_seconds = 10.0;
 
     serial_comm::SerialCommServer server(config);
     McuSendFrameReader reader(mcu_pty.master_fd);
@@ -289,15 +436,19 @@ int main() {
     serial_comm::SerialCommClient vis_client(shm_name);
     serial_comm::SerialCommClient nav_client(shm_name);
 
-    // 未收到客户端写入时，串口实际发送的四个关节模式均为 2。
+    // 尚未收到视觉写入时，串口实际发送的是保底控制量，发布快照同步。
+    const com::mcu::SendPacket timeout_wire = toWirePacket(buildVisionTimeoutPacket());
     S2C_CHECK(waitFor([&] {
         const auto snapshot = reader.snapshot();
         return snapshot.has_packet
-            && snapshot.packet.yaw_big_mode == com::mcu::AXIS_MODE_TORQUE_PLUS_PID
-            && snapshot.packet.roll_mode == com::mcu::AXIS_MODE_TORQUE_PLUS_PID
-            && snapshot.packet.yaw_small_mode == com::mcu::AXIS_MODE_TORQUE_PLUS_PID
-            && snapshot.packet.pitch_mode == com::mcu::AXIS_MODE_TORQUE_PLUS_PID;
+            && std::memcmp(&snapshot.packet, &timeout_wire, sizeof(timeout_wire) - 1) == 0;
     }, std::chrono::milliseconds(2000)));
+    {
+        serial_comm::AllInfo no_write_info{};
+        S2C_CHECK(vis_client.vis_get_all_info(no_write_info));
+        S2C_CHECK(hasVisionTimeoutSendData(no_write_info.send_data));
+        S2C_CHECK(no_write_info.server_info.last_vision_write_time == 0.0);
+    }
 
     const serial_comm::VisWrite vis_write = makeInitialVisWrite();
     const serial_comm::NavWrite nav_write = makeInitialNavWrite();
@@ -342,16 +493,16 @@ int main() {
     S2C_CHECK(nav_client.nav_get_all_info(nav_info));
     S2C_CHECK(std::memcmp(&nav_info.send_data, &info.send_data, sizeof(info.send_data)) == 0);
 
-    // 服务端按 300Hz 发出的帧内容正确
+    // 服务端按 300Hz 发出的帧内容正确（请求值经 McuDataPreprocessor::processSend 映射后写往串口）
+    const com::mcu::SendPacket expected =
+        toWirePacket(buildExpectedSendPacket(vis_write, nav_write));
     S2C_CHECK(waitFor([&] {
         const McuSendFrameReader::Snapshot snapshot = reader.snapshot();
         return snapshot.has_packet
             && snapshot.packet.friction_wheel_enable == 1
             && snapshot.packet.deform_control == 0x0A
-            && snapshot.packet.yaw_big_target_position == 1.25;
+            && snapshot.packet.yaw_big_target_position == expected.yaw_big_target_position;
     }, std::chrono::milliseconds(2000)));
-
-    const com::mcu::SendPacket expected = buildExpectedSendPacket(vis_write, nav_write);
     {
         const McuSendFrameReader::Snapshot snapshot = reader.snapshot();
         S2C_CHECK(snapshot.packet.data_size == sizeof(com::mcu::SendPacket) - 5);
@@ -397,8 +548,9 @@ int main() {
             && info.mcu_data.gimbal_controllable == mcu_sample.gimbal_controllable
             && info.imu_data.dt_one_tenth_ms == imu_sample.dt_one_tenth_ms;
     }, std::chrono::milliseconds(2000)));
-    // 帧尾 CRC 字段由串口链路填写，比较时排除
-    S2C_CHECK(std::memcmp(&info.mcu_data, &mcu_sample, sizeof(mcu_sample) - 1) == 0);
+    // 电控包经服务端 McuDataPreprocessor::processReceive 处理后发布；帧尾 CRC 由串口链路填写，比较时排除
+    const com::mcu::ReceivePacket expected_mcu = toProcessedReceivePacket(mcu_sample);
+    S2C_CHECK(std::memcmp(&info.mcu_data, &expected_mcu, sizeof(expected_mcu) - 1) == 0);
     S2C_CHECK(std::memcmp(&info.imu_data, &imu_sample, sizeof(imu_sample) - 4) == 0);
     S2C_CHECK(info.server_info.last_mcu_receive_time <= info.server_info.timestamp);
     S2C_CHECK(info.server_info.last_imu_receive_time <= info.server_info.timestamp);
@@ -426,11 +578,13 @@ int main() {
     S2C_CHECK(std::memcmp(&info.nav_to_vision, &nav_write.nav_to_vision,
                           sizeof(nav_write.nav_to_vision)) == 0);
 
-    // 客户端未显式填写的模式也应保持为 2，并完整传到串口。
+    // 客户端未显式填写的模式也应保持为 2，目标位置经预处理器映射后完整传到串口。
+    const com::mcu::SendPacket vis_only_expected =
+        toWirePacket(buildExpectedSendPacket(vis_only, nav_write));
     S2C_CHECK(waitFor([&] {
         const auto snapshot = reader.snapshot();
         return snapshot.has_packet
-            && snapshot.packet.yaw_big_target_position == 2.5
+            && snapshot.packet.yaw_big_target_position == vis_only_expected.yaw_big_target_position
             && snapshot.packet.yaw_big_mode == com::mcu::AXIS_MODE_TORQUE_PLUS_PID
             && snapshot.packet.roll_mode == com::mcu::AXIS_MODE_TORQUE_PLUS_PID
             && snapshot.packet.yaw_small_mode == com::mcu::AXIS_MODE_TORQUE_PLUS_PID

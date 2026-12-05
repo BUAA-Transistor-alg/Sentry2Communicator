@@ -4,7 +4,7 @@
 // ImuCommunication : 与大 yaw 上的 IMU 通信，CRC32，前导 0xA7 0xB6 0xC5
 //
 // RobotCommunication 组合: 两个串口 + McuDataPreprocessor
-//   - MCU 回调里经预处理器后缓存"处理前 / 处理后"两份包（预处理器当前原样返回）
+//   - MCU 回调里经预处理器后缓存"处理前 / 处理后"两份包（处理后包由 McuDataPreprocessor 映射）
 //   - IMU 回调里缓存最新包（IMU 固定在大 yaw 转子，可信、高频）
 //
 // 端口筛选: iProduct 为 AutoAim_IMU_Com 的给 IMU，其余非空 iProduct 给 MCU；
@@ -86,7 +86,7 @@ public:
         imu_serial_.stopWorker();
     }
 
-    // 获取最新原始数据（MCU 数据经预处理器，当前为原样返回）
+    // 获取最新数据（MCU 包经预处理器映射，同时保留处理前的原始包）
     LatestData getLatestData() {
         LatestData data;
         {
@@ -121,7 +121,7 @@ public:
         return latest_imu_packet_;
     }
 
-    // 发送 MCU 数据（发送前经预处理器，当前为原样返回）
+    // 发送 MCU 数据（发送前经预处理器映射）
     bool sendToMcu(mcu::SendPacket packet) {
         mcu::SendPacket processed = mcu_data_preprocessor.processSend(packet);
         return mcu_serial_.sendData(processed);
@@ -158,7 +158,7 @@ private:
     bool               has_imu_data_ = false;
 
     std::mutex         mcu_mutex_;
-    mcu::ReceivePacket latest_mcu_packet_{};   // McuDataPreprocessor 输出（当前原样返回）
+    mcu::ReceivePacket latest_mcu_packet_{};   // McuDataPreprocessor 输出
     mcu::ReceivePacket latest_mcu_raw_{};      // ★ 处理前原始串口包（processReceive 输入）
     bool               has_mcu_data_ = false;
 

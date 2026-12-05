@@ -117,7 +117,7 @@ struct ServerInfo {
     double send_rate_hz;             // sendLoop 实际帧率（Hz，滑动窗口统计）
     double last_mcu_receive_time;    // 上一次接收到电控消息的时间戳
     double last_imu_receive_time;    // 上一次接收到 IMU 消息的时间戳
-    double last_vision_write_time;   // 上一次视觉写入的时间戳
+    double last_vision_write_time;   // 上一次视觉写入的时间戳（0 表示尚未收到）
     double last_nav_write_time;      // 上一次导航写入的时间戳
 };
 
@@ -145,7 +145,8 @@ struct NavWrite {
 // 本文件内容结构体的字段布局变化时，必须同步递增 ipc::kVersion
 // ── 客户端读取到的当前全部信息（6 个结构体）──
 struct AllInfo {
-    SerialSendData          send_data;      // 1. 服务端要发送给串口的请求值（processSend 之前）
+    // 1. 服务端本轮实际要发给串口的请求值（processSend 之前；视觉写入超时保底已应用）
+    SerialSendData          send_data;
     com::mcu::ReceivePacket mcu_data;       // 2. 串口收到的最新电控数据（processReceive 之后；未收到前为默认值，用 server_info.last_mcu_receive_time 判断）
     com::imu::ReceivePacket imu_data;       // 3. 串口收到的最新 IMU 数据
     VisToNav                vis_to_nav;     // 4. 视觉向导航通信内容
