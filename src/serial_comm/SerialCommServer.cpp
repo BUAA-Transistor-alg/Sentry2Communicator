@@ -190,6 +190,9 @@ void SerialCommServer::sendLoop() {
             packet.pitch_torque = send_data.axes.pitch_torque;
 
             packet.deform_control = send_data.deform_chassis.deform_control;
+            // 底盘控制权由导航侧判断后随 NavWrite 下发，服务端只透传。
+            packet.chassis_controllable =
+                send_data.deform_chassis.chassis_controllable;
             packet.displacement_target_velocity_x =
                 send_data.deform_chassis.displacement_target_velocity_x;
             packet.displacement_target_velocity_y =

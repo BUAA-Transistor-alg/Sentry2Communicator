@@ -62,6 +62,9 @@ struct AxisControlData {
 // ── 变形与底盘位移 ──
 struct DeformChassisData {
     uint8_t deform_control;                   // 变形控制位：1 倒下 / 2 起立
+    // 底盘控制权：1 全部电控控制 / 2 交由上位机控制。
+    // 与 deform_control 相互独立，由导航侧判断后写入。
+    uint8_t chassis_controllable{2};
     float   displacement_target_velocity_x;   // 底盘位移目标速度 x（m/s）
     float   displacement_target_velocity_y;   // 底盘位移目标速度 y（m/s）
     float   displacement_target_velocity_yaw; // 底盘位移目标角速度 yaw (rad/s)
