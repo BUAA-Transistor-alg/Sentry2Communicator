@@ -261,6 +261,7 @@ com::mcu::SendPacket buildExpectedSendPacket(const serial_comm::VisWrite& vis_wr
     packet.pitch_target_velocity = axes.pitch_target_velocity;
     packet.pitch_torque = axes.pitch_torque;
     packet.deform_control = nav_write.serial.deform_chassis.deform_control;
+    packet.chassis_controllable = nav_write.serial.deform_chassis.chassis_controllable;
     packet.displacement_target_velocity_x =
         nav_write.serial.deform_chassis.displacement_target_velocity_x;
     packet.displacement_target_velocity_y =
@@ -270,9 +271,10 @@ com::mcu::SendPacket buildExpectedSendPacket(const serial_comm::VisWrite& vis_wr
     return packet;
 }
 
-// 视觉写入超时保底的轴取值: roll 仅力矩，其余三轴力矩 + 内环，四轴控制量全为 0
+// 视觉写入超时保底的轴取值: 大 yaw 与 roll 仅力矩，小 yaw 与 pitch 力矩 + 内环，
+// 四轴控制量全为 0
 bool hasVisionTimeoutAxes(const serial_comm::AxisControlData& axes) {
-    return axes.yaw_big_mode == com::mcu::AXIS_MODE_TORQUE_PLUS_PID
+    return axes.yaw_big_mode == com::mcu::AXIS_MODE_TORQUE_ONLY
         && axes.yaw_big_target_position == 0.0
         && axes.yaw_big_target_velocity == 0.0f
         && axes.yaw_big_torque == 0.0f
@@ -297,13 +299,15 @@ bool hasVisionTimeoutSendData(const serial_comm::SerialSendData& send_data) {
         && hasVisionTimeoutAxes(send_data.axes);
 }
 
-// 视觉超时保底的请求值: 四轴模式按要求设置，目标位置/目标速度/力矩全为 0，火控关闭
+// 视觉超时保底的请求值: 四轴模式按要求设置，目标位置/目标速度/力矩全为 0，火控关闭；
+// 变形与底盘位移属于导航写入范围，视觉超时不覆盖，底盘控制权保持默认值
 com::mcu::SendPacket buildVisionTimeoutPacket() {
     com::mcu::SendPacket packet{};
-    packet.yaw_big_mode = com::mcu::AXIS_MODE_TORQUE_PLUS_PID;
+    packet.yaw_big_mode = com::mcu::AXIS_MODE_TORQUE_ONLY;
     packet.roll_mode = com::mcu::AXIS_MODE_TORQUE_ONLY;
     packet.yaw_small_mode = com::mcu::AXIS_MODE_TORQUE_PLUS_PID;
     packet.pitch_mode = com::mcu::AXIS_MODE_TORQUE_PLUS_PID;
+    packet.chassis_controllable = serial_comm::DeformChassisData{}.chassis_controllable;
     return packet;
 }
 
@@ -397,6 +401,8 @@ int main() {
         com::mcu::SendPacket timeout_with_nav = buildVisionTimeoutPacket();
         timeout_with_nav.deform_control =
             timeout_nav_write.serial.deform_chassis.deform_control;
+        timeout_with_nav.chassis_controllable =
+            timeout_nav_write.serial.deform_chassis.chassis_controllable;
         timeout_with_nav.displacement_target_velocity_x =
             timeout_nav_write.serial.deform_chassis.displacement_target_velocity_x;
         timeout_with_nav.displacement_target_velocity_y =

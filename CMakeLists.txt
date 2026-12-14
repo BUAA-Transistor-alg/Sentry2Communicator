@@ -99,3 +99,17 @@ target_compile_options(s2c_serial_comm_server PRIVATE -Wall -Wextra -Wpedantic)
 # ipc_client 仍可脱离主工程单独 cmake 构建，产物在 ipc_client/build。
 # ---------------------------------------------------------------------------
 add_subdirectory(ipc_client)
+
+# ---------------------------------------------------------------------------
+# pitch 轴标定（直接使用串口通信器打开电控与 IMU 串口，收发原始协议包）
+#
+# 标定不经过串口通信服务端与 McuDataPreprocessor，读到的就是电控编码器原始角度与
+# IMU 原始数据；运行前停止 s2c_serial_comm_server（串口独占）。
+# 用 AXIS_MODE_TORQUE_PLUS_PID 指定 pitch 位置，按斜坡 + 停稳方式采样并拟合接收映射，
+# 输出 McuDataPreprocessor 的默认值替换片段。
+# 运行: ./build/s2c_pitch_calibration [--mcu-port <设备节点>] [--imu-port <设备节点>]
+# ---------------------------------------------------------------------------
+add_executable(s2c_pitch_calibration tools/pitch_calibration.cpp src/serial_comm/PitchCalibration.cpp)
+target_include_directories(s2c_pitch_calibration PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(s2c_pitch_calibration PRIVATE s2c)
+target_compile_options(s2c_pitch_calibration PRIVATE -Wall -Wextra -Wpedantic)

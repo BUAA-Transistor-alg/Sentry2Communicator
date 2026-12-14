@@ -53,7 +53,7 @@ cmake --build ipc_client/build
   下一次调用返回 `false`
 - `AllInfo.send_data` 是服务端本轮实际要发送的请求值（`McuDataPreprocessor::processSend` 之前），
   串口实际发送值可能经过预处理器映射；视觉写入超时保底生效时它也是保底值
-  （roll 仅力矩，其余三轴力矩 + 内环，四轴控制量与火控全为 0）
+  （大 yaw 与 roll 仅力矩，小 yaw 与 pitch 力矩 + 内环，四轴控制量与火控全为 0）
 - 请求队列满时覆盖最旧的一条请求，客户端不会因服务端不消费而阻塞
 - `send` 是尽力入队：与服务端 `stop()` 并发时可能返回 `true` 但请求随后被丢弃
 

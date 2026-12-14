@@ -8,9 +8,10 @@
 //   · 通过 IPC 服务端接收视觉写入与导航写入，写入范围由两种写入结构体区分
 //   · 视觉写入超时保底: 构造后尚未收到视觉写入、或连续 vision_timeout_seconds
 //     （默认 kVisionTimeoutSeconds，1s）未收到视觉写入时，把实际发送给电控的包与
-//     发布快照中的 send_data 都换成保底控制量——roll 轴 AXIS_MODE_TORQUE_ONLY，
-//     其余三轴 AXIS_MODE_TORQUE_PLUS_PID，四轴目标位置、目标速度、力矩全为 0，
-//     friction_wheel_enable 与 fire 为 0；变形与底盘位移属于导航写入范围，不受影响
+//     发布快照中的 send_data 都换成保底控制量——大 yaw 与 roll 轴
+//     AXIS_MODE_TORQUE_ONLY，小 yaw 与 pitch 轴 AXIS_MODE_TORQUE_PLUS_PID，
+//     四轴目标位置、目标速度、力矩全为 0，friction_wheel_enable 与 fire 为 0；
+//     变形与底盘位移属于导航写入范围，不受影响
 //
 // 频率保持方式与参考工程 TorqueControllerForBigSmallYaw_v2 一致:
 //   每轮重新取 now() 作为起点再 sleep_until(start + 周期)，误差不跨轮累积；

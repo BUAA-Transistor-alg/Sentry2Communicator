@@ -14,7 +14,8 @@ namespace serial_comm {
 namespace {
 
 // 视觉写入超时时的保底控制量:
-//   roll 轴只施加力矩（力矩为 0，电机不受力即自由），其余三轴力矩 + 位置/速度内环并保持零位;
+//   大 yaw 与 roll 轴只施加力矩（力矩为 0，电机不受力即自由），
+//   小 yaw 与 pitch 轴力矩 + 位置/速度内环并保持零位;
 //   四轴目标位置、目标速度、力矩全为 0，摩擦轮与发射关闭。
 //   变形与底盘位移由导航写入，不属于视觉超时范围。
 void applyVisionTimeoutDefaults(SerialSendData& data) {
