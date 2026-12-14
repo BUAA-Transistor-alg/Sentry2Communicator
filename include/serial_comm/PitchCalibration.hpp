@@ -42,8 +42,8 @@ public:
     // 采样参数（程序使用这里的默认值；测试可以传入更短的斜坡与更少的采样点）
     struct Parameters {
         // 客户端帧 pitch 目标范围（rad）。运行前确认对应的实际位置在机械限位以内。
-        float  target_min = -0.5f; // -0.35f;   // 约 -20°
-        float  target_max = 0.5f; // 0.05f;   // 约  2.9°
+        float  target_min = -1.0f; // -0.35f;   // 约 -20°
+        float  target_max = 1.0f; // 0.05f;   // 约  2.9°
         int    fit_points = 20;              // 拟合采样点数
         int    search_iterations = 8;        // 二分查找迭代次数
         double ramp_seconds = 1.0;           // 目标之间的线性斜坡时间

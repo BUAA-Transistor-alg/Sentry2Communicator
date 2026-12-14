@@ -26,8 +26,8 @@ public:
     // 位置 PID 没有积分项与重力补偿，按发送方向直接标定会把稳态误差算进映射，
     // 因此只标定接收映射，发送方向由逆映射得到。
     // 默认值为当前标定值，由 s2c_pitch_calibration 测定后写回。
-    float pitch_position_scale  = -1.0f;
-    float pitch_position_offset = -0.127965f;
+    float pitch_position_scale  = -0.99331875f;
+    float pitch_position_offset = -0.08961275f;
 
     // pitch 位置的接收映射与逆映射（预处理使用）
     float pitchPositionFromRaw(float raw_angle) const {
