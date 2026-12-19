@@ -221,7 +221,7 @@ void IpcServer::start() {
         RequestQueue& queue = layout_->queue;
         detail::lockRobust(&queue.mutex);
         __atomic_store_n(&layout_->state, static_cast<uint32_t>(ServerState::kStopped), __ATOMIC_RELEASE);
-        // 线程从未启动，启动前入队的请求仍由下一次首次 start() 按原语义处理
+        // 线程从未启动，启动前入队的请求仍由下一次首次 start() 按原有规则处理
         detail::unlockRobust(&queue.mutex);
         throw;
     }
