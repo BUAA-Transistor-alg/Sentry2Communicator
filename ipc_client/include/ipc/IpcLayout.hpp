@@ -20,7 +20,7 @@
 #include <cstdint>
 #include <system_error>
 
-namespace s2c {
+namespace bcl {
 namespace ipc {
 
 // ── 可调参数 ──
@@ -31,10 +31,10 @@ constexpr uint32_t kChannelCount  = 2;     // 获取通道与发送通道各自�
 constexpr size_t   kMaxPayload    = 1024;  // 单通道内容 / 单条请求的载荷上限（2 的整数幂）
 constexpr uint32_t kQueueCapacity = 128;   // 请求队列容量
 
-constexpr uint64_t kMagic   = 0x5345433249504331ULL;  // "SEC2IPC1"
+constexpr uint64_t kMagic   = 0x42434C3249504331ULL;  // "BCL2IPC1"
 // 共享内存布局版本：kChannelCount / kMaxPayload 等布局参数变化时递增；
 // SerialCommTypes.hpp 中内容结构体的字段布局变化时也必须递增
-constexpr uint32_t kVersion = 7;  // 7: DeformChassisData 增加 chassis_controllable
+constexpr uint32_t kVersion = 7;  // 7: PlatformDriveData 增加 chassis_controllable
 
 // 服务端状态（写在共享内存头部，客户端据此判断能否使用该段）
 enum class ServerState : uint32_t {
@@ -125,4 +125,4 @@ inline void unlockRobust(pthread_mutex_t* mutex) {
 }  // namespace detail
 
 }  // namespace ipc
-}  // namespace s2c
+}  // namespace bcl

@@ -22,7 +22,7 @@
 #include <thread>
 #include <vector>
 
-namespace s2c_test {
+namespace bcl_test {
 
 [[noreturn]] inline void fail(const char* file, int line, const std::string& message) {
     std::fflush(stdout);
@@ -30,9 +30,9 @@ namespace s2c_test {
     std::abort();
 }
 
-#define S2C_CHECK(cond)                                                        \
+#define BCL_CHECK(cond)                                                        \
     do {                                                                       \
-        if (!(cond)) s2c_test::fail(__FILE__, __LINE__, #cond);                \
+        if (!(cond)) bcl_test::fail(__FILE__, __LINE__, #cond);                \
     } while (0)
 
 // ── 伪终端对 ──
@@ -44,16 +44,16 @@ struct PtyPair {
 // 主端也置为原始模式，避免行规程改动测试字节
 inline PtyPair makePtyPair() {
     int master = posix_openpt(O_RDWR | O_NOCTTY);
-    S2C_CHECK(master >= 0);
-    S2C_CHECK(grantpt(master) == 0);
-    S2C_CHECK(unlockpt(master) == 0);
+    BCL_CHECK(master >= 0);
+    BCL_CHECK(grantpt(master) == 0);
+    BCL_CHECK(unlockpt(master) == 0);
     const char* name = ptsname(master);
-    S2C_CHECK(name != nullptr);
+    BCL_CHECK(name != nullptr);
     struct termios tty;
     memset(&tty, 0, sizeof(tty));
-    S2C_CHECK(tcgetattr(master, &tty) == 0);
+    BCL_CHECK(tcgetattr(master, &tty) == 0);
     cfmakeraw(&tty);
-    S2C_CHECK(tcsetattr(master, TCSANOW, &tty) == 0);
+    BCL_CHECK(tcsetattr(master, TCSANOW, &tty) == 0);
     PtyPair pair;
     pair.master_fd = master;
     pair.slave_path = std::string(name);
@@ -72,7 +72,7 @@ inline void writeAll(int fd, const void* data, size_t size) {
     size_t written = 0;
     while (written < size) {
         ssize_t n = write(fd, bytes + written, size - written);
-        S2C_CHECK(n > 0);
+        BCL_CHECK(n > 0);
         written += static_cast<size_t>(n);
     }
 }
@@ -107,18 +107,18 @@ inline std::vector<uint8_t> readWithTimeout(int fd, size_t expected,
 }
 
 // ── 帧构造（与协议一致: 前导 + data_size + payload + 帧尾 CRC）──
-inline std::vector<uint8_t> makeMcuReceiveFrame(s2c::com::mcu::ReceivePacket packet) {
-    packet.data_size = sizeof(s2c::com::mcu::ReceivePacket) - 3 - 1 - 1;
+inline std::vector<uint8_t> makeMcuReceiveFrame(bcl::com::mcu::ReceivePacket packet) {
+    packet.data_size = sizeof(bcl::com::mcu::ReceivePacket) - 3 - 1 - 1;
     uint8_t* raw = reinterpret_cast<uint8_t*>(&packet);
-    const uint8_t crc = s2c::com::CRC8_Check_Sum(raw, sizeof(packet) - 1);
+    const uint8_t crc = bcl::com::CRC8_Check_Sum(raw, sizeof(packet) - 1);
     std::memcpy(raw + sizeof(packet) - 1, &crc, 1);
     return std::vector<uint8_t>(raw, raw + sizeof(packet));
 }
 
-inline std::vector<uint8_t> makeImuReceiveFrame(s2c::com::imu::ReceivePacket packet) {
-    packet.data_size = sizeof(s2c::com::imu::ReceivePacket) - 3 - 1 - 4;
+inline std::vector<uint8_t> makeImuReceiveFrame(bcl::com::imu::ReceivePacket packet) {
+    packet.data_size = sizeof(bcl::com::imu::ReceivePacket) - 3 - 1 - 4;
     uint8_t* raw = reinterpret_cast<uint8_t*>(&packet);
-    const uint32_t crc = s2c::com::CRC32_Calculate(raw, sizeof(packet) - 4);
+    const uint32_t crc = bcl::com::CRC32_Calculate(raw, sizeof(packet) - 4);
     std::memcpy(raw + sizeof(packet) - 4, &crc, 4);
     return std::vector<uint8_t>(raw, raw + sizeof(packet));
 }
@@ -147,4 +147,4 @@ inline bool nearlyEqual(double a, double b, double tolerance = 1e-6) {
     return (a > b ? a - b : b - a) <= tolerance;
 }
 
-}  // namespace s2c_test
+}  // namespace bcl_test

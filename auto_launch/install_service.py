@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """auto_launch/install_service.py — 把看门狗装成 systemd 系统服务（开机自启）
 
-做的事情很少，但每一条都为了「机器人上电即工作、且出问题能查」：
+做的事情很少，但每一条都为了「现场相机云台上电即工作、且出问题能查」：
   1. 从同目录 auto_launch.conf 读取 [launch]/[watchdog]/[service]，生成 unit 文件
      （ExecStart 使用 --python 或可用的 /usr/bin/python3，缺省回退当前解释器）；
   2. 安装前先跑一次 watchdog.py --check 做静态自检（配置/路径/权限），失败则中止；
@@ -13,7 +13,7 @@
      排查入口；
   5. 支持 status / restart / stop / start / logs / print / uninstall。
 
-为什么必须 sync + 回读校验（真机踩过的坑）：
+为什么必须 sync + 回读校验（现场设备出现过的现象）：
   装完立刻断电，ext4（delayed allocation，默认 5s 提交窗口）可能只落盘了 inode 元数据
   （权限/属主/mtime 都在），数据块却还没写；日志恢复后文件变成 0 字节，而 systemd 对
   0 字节 unit 文件按 masked 处理 —— 表现就是「装完明明是好的，重启后 systemctl status
@@ -24,7 +24,7 @@
   ./install_service.py --dry-run            # 只打印 unit 文件与将要执行的命令，不动系统
   ./install_service.py --no-enable          # 只安装 unit，不 enable/start（安全调试用）
   ./install_service.py --force              # 跳过 watchdog.py --check 自检
-  ./install_service.py --user rm1 install   # 指定服务运行用户（默认：调用者的用户）
+  ./install_service.py --user <用户名> install   # 指定服务运行用户（默认：调用者的用户）
   ./install_service.py print                # 打印 unit 文件
   ./install_service.py status               # 状态（会指出 masked / 0 字节文件的成因）
   ./install_service.py logs                 # journalctl 最近 200 行
@@ -368,7 +368,7 @@ def cmd_install(cfg, user, python, watchdog_path, args):
     else:
         tmp = None
         try:
-            fd, tmp = tempfile.mkstemp(prefix="s2c-service-", suffix=".service")
+            fd, tmp = tempfile.mkstemp(prefix="bcl-service-", suffix=".service")
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 f.write(unit)
                 f.flush()
@@ -523,7 +523,7 @@ def main(argv=None):
             user = "root"   # 只读/卸载动作不需要真实服务用户
         else:
             raise SystemExit("[install_service] 当前以 root 运行且未指定运行用户，"
-                             "请加 --user <用户名>（例如 --user rm1）")
+                             "请加 --user <用户名>")
     if not safe_user_exists(user):
         raise SystemExit(f"[install_service] 用户不存在: {user}")
 

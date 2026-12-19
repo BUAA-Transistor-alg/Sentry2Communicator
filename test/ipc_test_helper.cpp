@@ -23,20 +23,20 @@
 
 namespace {
 
-s2c::ipc::SharedLayout* attachLayout(const char* name) {
+bcl::ipc::SharedLayout* attachLayout(const char* name) {
     const int fd = ::shm_open(name, O_RDWR, 0);
     if (fd < 0) return nullptr;
     struct stat info;
     if (::fstat(fd, &info) != 0 ||
-        static_cast<size_t>(info.st_size) < sizeof(s2c::ipc::SharedLayout)) {
+        static_cast<size_t>(info.st_size) < sizeof(bcl::ipc::SharedLayout)) {
         ::close(fd);
         return nullptr;
     }
-    void* address = ::mmap(nullptr, sizeof(s2c::ipc::SharedLayout),
+    void* address = ::mmap(nullptr, sizeof(bcl::ipc::SharedLayout),
                            PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     ::close(fd);
     if (address == MAP_FAILED) return nullptr;
-    return static_cast<s2c::ipc::SharedLayout*>(address);
+    return static_cast<bcl::ipc::SharedLayout*>(address);
 }
 
 }  // namespace
@@ -50,7 +50,7 @@ int main(int argc, char** argv) {
         const std::string name = argv[2];
         const uint32_t client_id = static_cast<uint32_t>(std::stoul(argv[3]));
         const uint32_t count = static_cast<uint32_t>(std::stoul(argv[4]));
-        s2c::ipc::IpcClient client(name);
+        bcl::ipc::IpcClient client(name);
         for (uint32_t i = 0; i < count; ++i) {
             ipc_test::StatusData status{};
             if (!client.get(ipc_test::kStatusChannel, status)) return 3;
@@ -63,11 +63,11 @@ int main(int argc, char** argv) {
 
     if (mode == "lock-and-die") {
         if (argc < 4) return 2;
-        s2c::ipc::SharedLayout* layout = attachLayout(argv[2]);
+        bcl::ipc::SharedLayout* layout = attachLayout(argv[2]);
         if (layout == nullptr) return 6;
         const uint32_t channel = static_cast<uint32_t>(std::stoul(argv[3]));
-        s2c::ipc::GetChannelSlot& slot = layout->get[channel];
-        s2c::ipc::detail::lockRobust(&slot.mutex);
+        bcl::ipc::GetChannelSlot& slot = layout->get[channel];
+        bcl::ipc::detail::lockRobust(&slot.mutex);
         // 破坏非活动缓冲区后退出：双缓冲应保证读取方仍拿到上一份完整数据
         const uint32_t inactive = slot.active ^ 1u;
         std::memset(slot.payload[inactive], 0xFF, sizeof(slot.payload[inactive]));
@@ -77,49 +77,49 @@ int main(int argc, char** argv) {
 
     if (mode == "lock-queue-and-die") {
         if (argc < 3) return 2;
-        s2c::ipc::SharedLayout* layout = attachLayout(argv[2]);
+        bcl::ipc::SharedLayout* layout = attachLayout(argv[2]);
         if (layout == nullptr) return 6;
-        s2c::ipc::detail::lockRobust(&layout->queue.mutex);
+        bcl::ipc::detail::lockRobust(&layout->queue.mutex);
         ::_exit(0);
     }
 
     if (mode == "enqueue-request") {
         if (argc < 4) return 2;
-        s2c::ipc::SharedLayout* layout = attachLayout(argv[2]);
+        bcl::ipc::SharedLayout* layout = attachLayout(argv[2]);
         if (layout == nullptr) return 6;
         const uint32_t channel = static_cast<uint32_t>(std::stoul(argv[3]));
-        s2c::ipc::SendRequest request{};
+        bcl::ipc::SendRequest request{};
         request.channel = channel;
         request.size = sizeof(ipc_test::CommandData);
         const ipc_test::CommandData command{99, 99};
         std::memcpy(request.payload, &command, sizeof(command));
-        s2c::ipc::RequestQueue& queue = layout->queue;
-        s2c::ipc::detail::lockRobust(&queue.mutex);
-        if (queue.count < s2c::ipc::kQueueCapacity) {
-            const uint32_t index = (queue.head + queue.count) % s2c::ipc::kQueueCapacity;
+        bcl::ipc::RequestQueue& queue = layout->queue;
+        bcl::ipc::detail::lockRobust(&queue.mutex);
+        if (queue.count < bcl::ipc::kQueueCapacity) {
+            const uint32_t index = (queue.head + queue.count) % bcl::ipc::kQueueCapacity;
             queue.requests[index] = request;
             ++queue.count;
         }
-        s2c::ipc::detail::unlockRobust(&queue.mutex);
+        bcl::ipc::detail::unlockRobust(&queue.mutex);
         if (::sem_post(&queue.available) != 0) return 7;
         ::_exit(0);
     }
 
     if (mode == "corrupt-active") {
         if (argc < 4) return 2;
-        s2c::ipc::SharedLayout* layout = attachLayout(argv[2]);
+        bcl::ipc::SharedLayout* layout = attachLayout(argv[2]);
         if (layout == nullptr) return 6;
         const uint32_t channel = static_cast<uint32_t>(std::stoul(argv[3]));
-        s2c::ipc::GetChannelSlot& slot = layout->get[channel];
-        s2c::ipc::detail::lockRobust(&slot.mutex);
+        bcl::ipc::GetChannelSlot& slot = layout->get[channel];
+        bcl::ipc::detail::lockRobust(&slot.mutex);
         slot.active = 3;   // 非法索引，验证读取方与服务端发布方的边界检查
-        s2c::ipc::detail::unlockRobust(&slot.mutex);
+        bcl::ipc::detail::unlockRobust(&slot.mutex);
         ::_exit(0);
     }
 
     if (mode == "server-host") {
         if (argc < 3) return 2;
-        s2c::ipc::IpcServer server(argv[2]);
+        bcl::ipc::IpcServer server(argv[2]);
         server.publish(ipc_test::kStatusChannel, ipc_test::StatusData{1, 2.5f});
         server.start();
         for (;;) ::pause();   // 由测试进程杀死

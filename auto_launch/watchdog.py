@@ -59,7 +59,7 @@ DEFAULTS = {
     },
     "watchdog": {
         "heartbeat_enabled": "true",
-        "socket_path": "/tmp/s2c_serial_comm_watchdog.sock",
+        "socket_path": "/tmp/bcl_serial_comm_watchdog.sock",
         "feed_timeout_sec": "20",
         "connect_timeout_sec": "30",
         "shutdown_grace_sec": "5",
@@ -76,8 +76,8 @@ DEFAULTS = {
         "status_log_sec": "10",
     },
     "service": {
-        "name": "s2c_serial_comm.service",
-        "description": "Sentry2 Serial Communication Server (auto_launch watchdog)",
+        "name": "bcl_serial_comm.service",
+        "description": "BirdCamLink Serial Communication Server (auto_launch watchdog)",
         "after": "network-online.target",
         "wants": "network-online.target",
         "environment": "PYTHONUNBUFFERED=1",
@@ -88,7 +88,7 @@ DEFAULTS = {
 
 LOG_LEVELS = {"debug": 10, "info": 20, "warn": 30, "warning": 30, "error": 40}
 _UNSET = object()   # 区分“未传入”与显式 None
-HEARTBEAT_RE = re.compile(r"^S2C-WD/1\s+FEED\s+seq=(\d+)\s+frames=(\d+)\s*$")
+HEARTBEAT_RE = re.compile(r"^BCL-WD/1\s+FEED\s+seq=(\d+)\s+frames=(\d+)\s*$")
 
 # shell 元字符：命令不含这些字符时用 exec 直接替换 shell（信号直达、退出码即命令退出码）
 _SHELL_META = set("|&;<>()$`\\\"'*?[]{}~#\n")
@@ -533,7 +533,7 @@ class Watchdog:
         try:
             fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
         except OSError as e:
-            # 典型场景：systemd 服务以 rm1 运行过，锁文件属主是 rm1 且权限 0644，
+            # 典型场景：systemd 服务以某个用户运行过，锁文件属主是该用户且权限 0644，
             # 现在以另一个用户手动跑就会 EACCES —— 这里给出可操作的提示
             raise ConfigError(
                 f"无法打开锁文件 {path}: {e}。若已有以其它用户运行的看门狗/服务，请先停掉它"
@@ -1185,7 +1185,7 @@ while True:
     if time.time() - t0 < fed:
         i += 1
         try:
-            s.send(("S2C-WD/1 FEED seq=%d frames=%d\\n" % (i, i)).encode())
+            s.send(("BCL-WD/1 FEED seq=%d frames=%d\\n" % (i, i)).encode())
         except OSError:
             time.sleep(0.3)
             try:
@@ -1198,7 +1198,7 @@ while True:
 
 def self_test(cfg, log, args):
     """--self-test：不需要串口设备，用内置假程序验证整条链路（约 20s）"""
-    fd, feeder = tempfile.mkstemp(prefix="s2c-watchdog-selftest-", suffix=".py")
+    fd, feeder = tempfile.mkstemp(prefix="bcl-watchdog-selftest-", suffix=".py")
     with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(SELF_TEST_FEEDER)
     try:

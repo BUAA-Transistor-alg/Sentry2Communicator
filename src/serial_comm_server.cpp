@@ -1,10 +1,10 @@
 // src/serial_comm_server.cpp — 串口通信服务端可执行程序
 //
-// 运行 s2c::serial_comm::SerialCommServer: 打开电控与 IMU 串口，维护串口收发数据，
+// 运行 bcl::serial_comm::SerialCommServer: 打开电控与 IMU 串口，维护串口收发数据，
 // 按 300Hz 向电控发送，并把完整快照发布到共享内存供客户端读取。
 //
-// 运行: ./build/s2c_serial_comm_server [共享内存名字]，Ctrl+C 退出
-// 串口默认按 USB iProduct 筛选: iProduct 为 AutoAim_IMU_Com 的给 IMU，其余非空 iProduct 给电控。
+// 运行: ./build/bcl_serial_comm_server [共享内存名字]，Ctrl+C 退出
+// 串口默认按 USB iProduct 筛选: iProduct 为 BirdCam_IMU_Com 的给 IMU，其余非空 iProduct 给电控。
 #include "serial_comm/SerialCommServer.hpp"
 
 #include "common/Debug/WatchdogFeed.h"
@@ -26,16 +26,16 @@ void signalHandler(int /*signum*/) { keep_running = false; }
 
 int main(int argc, char** argv) {
     const std::string shm_name =
-        argc > 1 ? argv[1] : s2c::serial_comm::kDefaultShmName;
+        argc > 1 ? argv[1] : bcl::serial_comm::kDefaultShmName;
 
     std::signal(SIGINT, signalHandler);
     std::signal(SIGTERM, signalHandler);
 
-    s2c::serial_comm::SerialCommServer::Config config;
+    bcl::serial_comm::SerialCommServer::Config config;
     config.shm_name = shm_name;
 
     try {
-        s2c::serial_comm::SerialCommServer server(config);
+        bcl::serial_comm::SerialCommServer server(config);
         server.start();
         // 由 auto_launch/watchdog.py 启动时环境变量里带有所需参数；手动运行时为空操作
         WatchdogFeed::instance().start();

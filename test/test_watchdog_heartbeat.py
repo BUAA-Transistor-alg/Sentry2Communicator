@@ -12,7 +12,7 @@ def main():
     build_dir = sys.argv[1]
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     watchdog_path = os.path.join(root, "auto_launch", "watchdog.py")
-    spec = importlib.util.spec_from_file_location("s2c_watchdog_under_test", watchdog_path)
+    spec = importlib.util.spec_from_file_location("bcl_watchdog_under_test", watchdog_path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
@@ -43,7 +43,7 @@ def main():
             print("FAIL: 非法报文刷新了 last_feed")
             return 1
 
-        client.sendto(b"S2C-WD/1 FEED seq=7 frames=70\n", sock_path)
+        client.sendto(b"BCL-WD/1 FEED seq=7 frames=70\n", sock_path)
         deadline = time.time() + 1.0
         accepted = False
         while time.time() < deadline:

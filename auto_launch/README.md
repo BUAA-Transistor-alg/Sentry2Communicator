@@ -1,11 +1,10 @@
 # auto_launch — 串口通信服务端自启动与看门狗
 
-让 `s2c_serial_comm_server`（主工程 `src/serial_comm_server.cpp`，运行 `SerialCommServer`）
-在机器人上「上电即启动、崩溃后自动重启、卡死也能自动重启」。
+让 `bcl_serial_comm_server`（本工程 `src/serial_comm_server.cpp`，运行 `SerialCommServer`）
+在现场相机云台上实现「上电即启动、崩溃后自动重启、卡死也能自动重启」。
 
-脚本基于 `/home/huhu233/rm2027/UnifiedAutoAimPipeline/auto_launch` 改编，按本工程调整了配置、名称、
-心跳格式校验、套接字所有权、配置重载与锁文件迁移；
-与那个项目同时运行时使用的共享内存、信号量、看门狗套接字、systemd 服务名都不相同。
+配置、名称、心跳格式校验、套接字所有权、配置重载与锁文件均按本工程设置；本工程独立使用
+共享内存、信号量、看门狗套接字与 systemd 服务名，运行前确认没有其他程序占用同一资源。
 
 ## 文件
 
@@ -45,30 +44,30 @@ bash build.sh
 ./auto_launch/install_service.py uninstall  # 卸载（保留项目文件与日志）
 ```
 
-对应 unit：`/etc/systemd/system/s2c_serial_comm.service`，默认运行用户为 sudo 调用者，
+对应 unit：`/etc/systemd/system/bcl_serial_comm.service`，默认运行用户为 sudo 调用者，
 工作目录为项目根，`ExecStart` 为 `/usr/bin/python3 <项目>/auto_launch/watchdog.py --config ...`。
 改完 `auto_launch.conf` 后：
 
-- `[launch]`（`restart_policy` 除外）/ `[watchdog]` 段：`sudo systemctl reload s2c_serial_comm.service` 重读配置并重启子进程；
+- `[launch]`（`restart_policy` 除外）/ `[watchdog]` 段：`sudo systemctl reload bcl_serial_comm.service` 重读配置并重启子进程；
 - `[service]` 段与 `launch.restart_policy`：重新执行 `./auto_launch/install_service.py install` 生成并安装 unit，安装过程会重启已运行的服务。
 
 ```bash
-sudo systemctl reload s2c_serial_comm.service
+sudo systemctl reload bcl_serial_comm.service
 ./auto_launch/install_service.py install
 ```
 
-## 与 UnifiedAutoAimPipeline 同时运行的隔离项
+## 运行资源与单实例保护
 
-| 项 | 本工程 | UnifiedAutoAimPipeline |
-| --- | --- | --- |
-| 共享内存 | POSIX `/s2c_serial_comm` | SysV shm（config 的 `shm_key`） |
-| 具名信号量 | 无（信号量内嵌在共享内存里） | `/uap_infer_req_<key>`、`/uap_infer_resp_<key>` |
-| 看门狗套接字 | `/tmp/s2c_serial_comm_watchdog.sock` | `/tmp/unified_auto_aim_watchdog.sock` |
-| systemd 服务 | `s2c_serial_comm.service` | `unified_auto_aim.service` |
+| 项 | 取值 |
+| --- | --- |
+| 共享内存 | POSIX `/bcl_serial_comm` |
+| 具名信号量 | 无（信号量内嵌在共享内存里） |
+| 看门狗套接字 | `/tmp/bcl_serial_comm_watchdog.sock` |
+| systemd 服务 | `bcl_serial_comm.service` |
 
 看门狗锁与共享内存检测保护的是服务端单实例；串口本身没有内核独占保护，
 调试工具或残留进程同时打开同一设备会造成数据串扰，使用前确认没有其他进程占用。
-视觉主程序通过 `SerialCommClient` 读写这份数据。
+跟踪程序通过 `SerialCommClient` 读写这份数据。
 
 ## 看门狗行为
 

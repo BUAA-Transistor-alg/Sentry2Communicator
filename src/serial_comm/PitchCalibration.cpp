@@ -6,7 +6,7 @@
 #include <cstdio>
 #include <thread>
 
-namespace s2c {
+namespace bcl {
 namespace serial_comm {
 
 PitchCalibrator::PitchCalibrator(std::string mcu_port, std::string imu_port)
@@ -44,9 +44,9 @@ std::string PitchCalibrator::imuPortName() const { return imu_serial_.portName()
 
 void PitchCalibrator::sendCommand(float target) {
     com::mcu::SendPacket packet{};   // 帧头、协议版本与 data_size 由默认值给出
-    packet.friction_wheel_enable = 0;
-    packet.fire = 0;
-    packet.deform_control = 0;
+    packet.lens_heater_enable = 0;
+    packet.shutter_release = 0;
+    packet.fold_control = 0;
     packet.chassis_controllable = 1;   // 标定不接管底盘，保持电控控制
     packet.displacement_target_velocity_x = 0.0f;
     packet.displacement_target_velocity_y = 0.0f;
@@ -270,4 +270,4 @@ PitchCalibrator::Result PitchCalibrator::run() {
 }
 
 }  // namespace serial_comm
-}  // namespace s2c
+}  // namespace bcl

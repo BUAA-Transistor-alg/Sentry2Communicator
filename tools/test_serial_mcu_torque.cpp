@@ -7,10 +7,10 @@
 // 任一电机温度超过 55℃ 立刻输出 0 力矩，并每隔 1s 打印一次提醒与全部温度，
 // 直至所有电机温度低于 50℃ 后回到等待输入。
 // 收到 SIGINT/SIGTERM 后以 100Hz 发送 100 帧 0 力矩再退出。
-// 除被指定轴的力矩外，其余发送值与本目录 test_serial_mcu.cpp 一致（摩擦轮关、火控关、
-// 四轴仅力矩模式、零目标位置与速度、变形位与底盘位移为零）。
+// 除被指定轴的力矩外，其余发送值与本目录 test_serial_mcu.cpp 一致（镜头加热器关、快门关、
+// 四轴仅力矩模式、零目标位置与速度、云台收拢位与底盘位移为零）。
 //
-// 运行: ./build/s2c_test_serial_mcu_torque <yaw_big|roll|yaw_small|pitch> [--port <设备节点>]
+// 运行: ./build/bcl_test_serial_mcu_torque <yaw_big|roll|yaw_small|pitch> [--port <设备节点>]
 //       --port 跳过 USB iProduct 筛选直接打开该设备节点（自测时配合 pty 使用）。
 
 #include "Communications.hpp"
@@ -36,7 +36,7 @@
 #include <unistd.h>
 #include <vector>
 
-namespace s2c {
+namespace bcl {
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -193,9 +193,9 @@ bool parseTorque(const std::string& line, float& torque) {
 // ── 发送包构造：与 test_serial_mcu.cpp 的发送值一致，仅被指定轴的力矩另行赋值 ──
 com::mcu::SendPacket makeBasePacket() {
     com::mcu::SendPacket packet;
-    packet.friction_wheel_enable = 0;
-    packet.fire = 0;
-    packet.deform_control = 0;
+    packet.lens_heater_enable = 0;
+    packet.shutter_release = 0;
+    packet.fold_control = 0;
     packet.displacement_target_velocity_x = 0.0f;
     packet.displacement_target_velocity_y = 0.0f;
     packet.displacement_target_velocity_yaw = 0.0f;
@@ -290,11 +290,11 @@ void printCycleResult(const AxisInfo& axis, bool has_sample,
 }
 
 }  // namespace
-}  // namespace s2c
+}  // namespace bcl
 
 // main() 必须留在全局命名空间（否则不是程序入口）；
-// 随后把 namespace s2c 内的名字引入作用域，便于 main() 直接使用。
-using namespace s2c;
+// 随后把 namespace bcl 内的名字引入作用域，便于 main() 直接使用。
+using namespace bcl;
 
 int main(int argc, char** argv) {
     if (argc < 2) {

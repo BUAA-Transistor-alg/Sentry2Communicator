@@ -37,7 +37,7 @@ log_level = info
 status_log_sec = 10
 
 [service]
-name = s2c_reload_test.service
+name = bcl_reload_test.service
 description = reload test
 after =
 wants =
@@ -62,11 +62,11 @@ def main():
     build_dir = sys.argv[1]
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     module_path = os.path.join(root, "auto_launch", "watchdog.py")
-    spec = importlib.util.spec_from_file_location("s2c_watchdog_reload_test", module_path)
+    spec = importlib.util.spec_from_file_location("bcl_watchdog_reload_test", module_path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
-    work = tempfile.mkdtemp(prefix="s2c-reload-", dir=build_dir)
+    work = tempfile.mkdtemp(prefix="bcl-reload-", dir=build_dir)
     config_path = os.path.join(work, "test.conf")
     socket_a = os.path.join(work, "a.sock")
     socket_b = os.path.join(work, "b.sock")

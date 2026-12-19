@@ -1,6 +1,6 @@
 #include "SerialCommClient.hpp"
 
-namespace s2c {
+namespace bcl {
 namespace serial_comm {
 
 SerialCommClient::SerialCommClient(const std::string& name) : client_(name) {}
@@ -24,4 +24,4 @@ bool SerialCommClient::nav_write(const NavWrite& write) {
 }
 
 }  // namespace serial_comm
-}  // namespace s2c
+}  // namespace bcl

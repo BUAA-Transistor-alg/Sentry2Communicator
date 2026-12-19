@@ -8,19 +8,19 @@
 #include <cstring>
 #include <stdexcept>
 
-namespace s2c {
+namespace bcl {
 namespace serial_comm {
 
 namespace {
 
-// 视觉写入超时时的保底控制量:
+// 相机检测写入超时时的保底控制量:
 //   大 yaw 与 roll 轴只施加力矩（力矩为 0，电机不受力即自由），
 //   小 yaw 与 pitch 轴力矩 + 位置/速度内环并保持零位;
-//   四轴目标位置、目标速度、力矩全为 0，摩擦轮与发射关闭。
-//   变形与底盘位移由导航写入，不属于视觉超时范围。
+//   四轴目标位置、目标速度、力矩全为 0，镜头加热器与快门关闭。
+//   云台收拢与底盘位移由跟踪控制写入，不属于相机检测超时范围。
 void applyVisionTimeoutDefaults(SerialSendData& data) {
-    data.fire_control.friction_wheel_enable = 0;
-    data.fire_control.fire = 0;
+    data.capture_control.lens_heater_enable = 0;
+    data.capture_control.shutter_release = 0;
 
     AxisControlData& axes = data.axes;
     axes.yaw_big_mode = com::mcu::AXIS_MODE_TORQUE_ONLY;
@@ -58,7 +58,7 @@ SerialCommServer::SerialCommServer(const Config& config)
         throw std::invalid_argument("SerialCommServer: 发送频率必须为有限正值");
     }
     if (!std::isfinite(vision_timeout_seconds_) || vision_timeout_seconds_ <= 0.0) {
-        throw std::invalid_argument("SerialCommServer: 视觉写入超时阈值必须为有限正值");
+        throw std::invalid_argument("SerialCommServer: 相机检测写入超时阈值必须为有限正值");
     }
     // 串口收发线程在构造末尾启动；此时全部成员都已构造完成
     mcu_serial_.startWorker();
@@ -129,7 +129,7 @@ void SerialCommServer::onImuReceive(const com::imu::ReceivePacket& packet) {
 
 void SerialCommServer::onVisWrite(const VisWrite& write) {
     std::lock_guard<std::mutex> lock(state_mutex_);
-    state_.send_data.fire_control = write.serial.fire_control;
+    state_.send_data.capture_control = write.serial.capture_control;
     state_.send_data.axes = write.serial.axes;
     state_.vis_to_nav = write.vision_to_nav;
     state_.last_vision_write_time = steadySeconds(std::chrono::steady_clock::now());
@@ -138,7 +138,7 @@ void SerialCommServer::onVisWrite(const VisWrite& write) {
 
 void SerialCommServer::onNavWrite(const NavWrite& write) {
     std::lock_guard<std::mutex> lock(state_mutex_);
-    state_.send_data.deform_chassis = write.serial.deform_chassis;
+    state_.send_data.platform_drive = write.serial.platform_drive;
     state_.nav_to_vision = write.nav_to_vision;
     state_.last_nav_write_time = steadySeconds(std::chrono::steady_clock::now());
 }
@@ -161,14 +161,14 @@ void SerialCommServer::sendLoop() {
         {
             std::lock_guard<std::mutex> lock(state_mutex_);
             const double now = steadySeconds(std::chrono::steady_clock::now());
-            // 视觉写入超出容忍时间（含构造后尚未收到过写入）时，实际发送与发布内容都换成保底控制量
+            // 相机检测写入超出容忍时间（含构造后尚未收到过写入）时，实际发送与发布内容都换成保底控制量
             const bool vision_alive = state_.has_vision_write
                 && now - state_.last_vision_write_time < vision_timeout_seconds_;
             SerialSendData send_data = state_.send_data;
             if (!vision_alive) applyVisionTimeoutDefaults(send_data);
 
-            packet.friction_wheel_enable = send_data.fire_control.friction_wheel_enable;
-            packet.fire = send_data.fire_control.fire;
+            packet.lens_heater_enable = send_data.capture_control.lens_heater_enable;
+            packet.shutter_release = send_data.capture_control.shutter_release;
 
             packet.yaw_big_mode = send_data.axes.yaw_big_mode;
             packet.yaw_big_target_position = send_data.axes.yaw_big_target_position;
@@ -190,16 +190,16 @@ void SerialCommServer::sendLoop() {
             packet.pitch_target_velocity = send_data.axes.pitch_target_velocity;
             packet.pitch_torque = send_data.axes.pitch_torque;
 
-            packet.deform_control = send_data.deform_chassis.deform_control;
-            // 底盘控制权由导航侧判断后随 NavWrite 下发，服务端只透传。
+            packet.fold_control = send_data.platform_drive.fold_control;
+            // 底盘控制权由跟踪控制侧判断后随 NavWrite 下发，服务端只透传。
             packet.chassis_controllable =
-                send_data.deform_chassis.chassis_controllable;
+                send_data.platform_drive.chassis_controllable;
             packet.displacement_target_velocity_x =
-                send_data.deform_chassis.displacement_target_velocity_x;
+                send_data.platform_drive.displacement_target_velocity_x;
             packet.displacement_target_velocity_y =
-                send_data.deform_chassis.displacement_target_velocity_y;
+                send_data.platform_drive.displacement_target_velocity_y;
             packet.displacement_target_velocity_yaw =
-                send_data.deform_chassis.displacement_target_velocity_yaw;
+                send_data.platform_drive.displacement_target_velocity_yaw;
 
 
             info.send_data = send_data;
@@ -227,4 +227,4 @@ void SerialCommServer::sendLoop() {
 }
 
 }  // namespace serial_comm
-}  // namespace s2c
+}  // namespace bcl

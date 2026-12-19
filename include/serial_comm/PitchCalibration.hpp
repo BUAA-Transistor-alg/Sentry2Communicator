@@ -7,7 +7,7 @@
 //
 // 标定直接使用串口通信器（McuCommunication / ImuCommunication）收发协议包，
 // 不经过 SerialCommServer 与 McuDataPreprocessor，读到的就是电控编码器原始角度与
-// IMU 原始欧拉角。运行前必须停止 s2c_serial_comm_server（串口独占）与视觉程序。
+// IMU 原始欧拉角。运行前必须停止 bcl_serial_comm_server（串口独占）与相机检测程序。
 //
 // 流程参考 TorqueController/src/pitch_calibration.cpp：
 //   · 以 AXIS_MODE_TORQUE_PLUS_PID、目标速度与力矩前馈为 0 指定位置
@@ -17,15 +17,15 @@
 // 0.1 / 0.9 分位用于剔除行程端点附近的非线性与噪声。
 //
 // 采样参数以 Parameters 的类内初始值内嵌在这里，运行时不从任何客户端传入。
-// 运行期间除 pitch 外的三个轴都置为仅力矩模式且力矩为 0，火控关闭，底盘控制权
+// 运行期间除 pitch 外的三个轴都置为仅力矩模式且力矩为 0，拍摄控制关闭，底盘控制权
 // 交给电控。
 //
 // 运行前提:
-//   · 串口通信服务端（s2c_serial_comm_server）与视觉程序都已停止，串口由本程序独占
+//   · 串口通信服务端（bcl_serial_comm_server）与相机检测程序都已停止，串口由本程序独占
 //   · 云台控制权已交给上位机
 //   · 目标范围对应的实际位置必须落在机械限位以内。Parameters 的默认范围按
 //     -25°~+10° 的 pitch 限位留余量取，但标定前客户端帧与实际角度之间仍有偏差，
-//     不能直接把默认值当作安全范围，上机前要核实
+//     不能直接把默认值当作安全范围，部署前要核实
 #pragma once
 
 #include "Communications.hpp"
@@ -34,7 +34,7 @@
 #include <string>
 #include <vector>
 
-namespace s2c {
+namespace bcl {
 namespace serial_comm {
 
 class PitchCalibrator {
@@ -116,4 +116,4 @@ private:
 };
 
 }  // namespace serial_comm
-}  // namespace s2c
+}  // namespace bcl

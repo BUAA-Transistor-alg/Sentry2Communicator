@@ -13,35 +13,35 @@ public:
      * @param window_size 滑动平均窗口大小（帧数）
      */
     explicit FrameRateCounter(size_t window_size = 60);
-    
+
     /**
      * @brief 在每帧结束时调用此方法
      */
     void tick();
-    
+
     /**
      * @brief 获取当前平均帧率（FPS）
      * @return 平均帧率（帧/秒）
      */
     double fps() const;
-    
+
     /**
      * @brief 获取平均帧耗时
      * @return 平均每帧耗时（秒）
      */
     double avg_frame_time() const;
-    
+
     /**
      * @brief 重置计数器（清除所有历史数据）
      */
     void reset();
-    
+
     /**
      * @brief 获取当前滑动窗口大小
      * @return 当前使用的窗口大小（帧数）
      */
     size_t window_size() const;
-    
+
     /**
      * @brief 修改滑动窗口大小
      * @param new_size 新的窗口大小（帧数）

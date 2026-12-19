@@ -4,7 +4,7 @@
 // （isOpen() / portName() 用于现场排查"到底选中/打开了哪个口"）。
 // 10ms 周期向 IMU 发送一帧心跳（前导 + data_size=0 + CRC32）。
 //
-// 运行: ./build/s2c_test_serial_imu，Ctrl+C 退出
+// 运行: ./build/bcl_test_serial_imu，Ctrl+C 退出
 
 #include "Communications.hpp"
 
@@ -14,7 +14,7 @@
 #include <iostream>
 #include <thread>
 
-namespace s2c {
+namespace bcl {
 namespace {
 
 std::atomic<bool> keep_running{true};
@@ -47,9 +47,9 @@ void onReceive(const com::imu::ReceivePacket& packet) {
 }
 
 }  // namespace
-}  // namespace s2c
+}  // namespace bcl
 
-using namespace s2c;
+using namespace bcl;
 
 int main() {
     signal(SIGINT, signalHandler);

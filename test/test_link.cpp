@@ -12,13 +12,13 @@
 
 namespace {
 
-using namespace s2c;
-using namespace s2c_test;
+using namespace bcl;
+using namespace bcl_test;
 
 com::mcu::ReceivePacket sampleMcuPacket(float pitch_position) {
     com::mcu::ReceivePacket packet{};
     packet.data_size = sizeof(com::mcu::ReceivePacket) - 3 - 1 - 1;
-    packet.bullet_velocity = 15.5f;
+    packet.focus_distance = 15.5f;
     packet.yaw_big_position = 2.5;
     packet.yaw_big_velocity = -1.25f;
     packet.yaw_big_torque = 0.75f;
@@ -39,29 +39,8 @@ com::mcu::ReceivePacket sampleMcuPacket(float pitch_position) {
     packet.chassis_imu_omega = -2.0f;
     packet.mark = 5;
     packet.color = 1;
-    packet.auto_aim_switch = 1;
+    packet.tracking_switch = 1;
     packet.gimbal_controllable = 2;
-    // 裁判系统数据段样例
-    packet.game_status.game_type = 1;
-    packet.game_status.game_progress = 4;
-    packet.game_status.stage_remain_time = 123;
-    packet.game_status.SyncTimeStamp = 1700000000ULL;
-    packet.game_robot_hp.ally_7_robot_HP = 400;
-    packet.event_data.event_data = 0xDEADBEEF;
-    packet.referee_warning.level = 2;
-    packet.dart_info.dart_info = 0x0123;
-    packet.robot_status.robot_id = 7;
-    packet.robot_status.current_HP = 200;
-    packet.robot_status.bullet_speed_limit = 30.0f;
-    packet.power_heat_data.buffer_energy = 60;
-    packet.robot_position.x = 1.5f;
-    packet.robot_position.y = -2.5f;
-    packet.robot_position.angle = 90.0f;
-    packet.buff.cooling_buff = 20;
-    packet.hurt_data.hit_sequence = 12;
-    packet.rfid_status.rfid_status = 0x5;
-    packet.ground_robot_position.standard_3_x = 3.5f;
-    packet.sentry_info.sentry_info_3 = 0x0102030405060708ULL;
     return packet;
 }
 
@@ -74,62 +53,41 @@ void testMcuReceiveValidFrame() {
         [&](const com::mcu::ReceivePacket& packet) { sink.push(packet); },
         true, pty.slave_path);
 
-    S2C_CHECK(serial.isOpen());
-    S2C_CHECK(serial.portName() == pty.slave_path);
+    BCL_CHECK(serial.isOpen());
+    BCL_CHECK(serial.portName() == pty.slave_path);
 
     const auto frame = makeMcuReceiveFrame(sampleMcuPacket(0.75f));
     writeAll(pty.master_fd, frame.data(), frame.size());
-    S2C_CHECK(waitFor([&] { return sink.size() >= 1; }, std::chrono::milliseconds(1000)));
+    BCL_CHECK(waitFor([&] { return sink.size() >= 1; }, std::chrono::milliseconds(1000)));
 
     const com::mcu::ReceivePacket received = sink.at(0);
-    S2C_CHECK(received.data_size == sizeof(com::mcu::ReceivePacket) - 3 - 1 - 1);
-    S2C_CHECK(received.bullet_velocity == 15.5f);
+    BCL_CHECK(received.data_size == sizeof(com::mcu::ReceivePacket) - 3 - 1 - 1);
+    BCL_CHECK(received.focus_distance == 15.5f);
     // 四个关节
-    S2C_CHECK(received.yaw_big_position == 2.5);
-    S2C_CHECK(received.yaw_big_velocity == -1.25f);
-    S2C_CHECK(received.yaw_big_torque == 0.75f);
-    S2C_CHECK(received.yaw_big_temperature == 43);
-    S2C_CHECK(received.roll_position == 0.125f);
-    S2C_CHECK(received.roll_velocity == 0.5f);
-    S2C_CHECK(received.roll_torque == -0.25f);
-    S2C_CHECK(received.roll_temperature == 44);
-    S2C_CHECK(received.yaw_small_position == -0.375f);
-    S2C_CHECK(received.yaw_small_velocity == 1.5f);
-    S2C_CHECK(received.yaw_small_torque == -2.0f);
-    S2C_CHECK(received.yaw_small_temperature == 45);
-    S2C_CHECK(received.pitch_position == 0.75f);
-    S2C_CHECK(received.pitch_velocity == -0.5f);
-    S2C_CHECK(received.pitch_torque == 1.0f);
-    S2C_CHECK(received.pitch_temperature == 46);
+    BCL_CHECK(received.yaw_big_position == 2.5);
+    BCL_CHECK(received.yaw_big_velocity == -1.25f);
+    BCL_CHECK(received.yaw_big_torque == 0.75f);
+    BCL_CHECK(received.yaw_big_temperature == 43);
+    BCL_CHECK(received.roll_position == 0.125f);
+    BCL_CHECK(received.roll_velocity == 0.5f);
+    BCL_CHECK(received.roll_torque == -0.25f);
+    BCL_CHECK(received.roll_temperature == 44);
+    BCL_CHECK(received.yaw_small_position == -0.375f);
+    BCL_CHECK(received.yaw_small_velocity == 1.5f);
+    BCL_CHECK(received.yaw_small_torque == -2.0f);
+    BCL_CHECK(received.yaw_small_temperature == 45);
+    BCL_CHECK(received.pitch_position == 0.75f);
+    BCL_CHECK(received.pitch_velocity == -0.5f);
+    BCL_CHECK(received.pitch_torque == 1.0f);
+    BCL_CHECK(received.pitch_temperature == 46);
     // 底盘 IMU 与状态位
-    S2C_CHECK(received.chassis_imu_yaw == 1.5f);
-    S2C_CHECK(received.chassis_imu_omega == -2.0f);
-    S2C_CHECK(received.mark == 5);
-    S2C_CHECK(received.color == 1);
-    S2C_CHECK(received.auto_aim_switch == 1);
-    S2C_CHECK(received.gimbal_controllable == 2);
-    // 裁判系统数据段
-    S2C_CHECK(received.game_status.game_type == 1);
-    S2C_CHECK(received.game_status.game_progress == 4);
-    S2C_CHECK(received.game_status.stage_remain_time == 123);
-    S2C_CHECK(received.game_status.SyncTimeStamp == 1700000000ULL);
-    S2C_CHECK(received.game_robot_hp.ally_7_robot_HP == 400);
-    S2C_CHECK(received.event_data.event_data == 0xDEADBEEF);
-    S2C_CHECK(received.referee_warning.level == 2);
-    S2C_CHECK(received.dart_info.dart_info == 0x0123);
-    S2C_CHECK(received.robot_status.robot_id == 7);
-    S2C_CHECK(received.robot_status.current_HP == 200);
-    S2C_CHECK(received.robot_status.bullet_speed_limit == 30.0f);
-    S2C_CHECK(received.power_heat_data.buffer_energy == 60);
-    S2C_CHECK(received.robot_position.x == 1.5f);
-    S2C_CHECK(received.robot_position.y == -2.5f);
-    S2C_CHECK(received.robot_position.angle == 90.0f);
-    S2C_CHECK(received.buff.cooling_buff == 20);
-    S2C_CHECK(received.hurt_data.hit_sequence == 12);
-    S2C_CHECK(received.rfid_status.rfid_status == 0x5);
-    S2C_CHECK(received.ground_robot_position.standard_3_x == 3.5f);
-    S2C_CHECK(received.sentry_info.sentry_info_3 == 0x0102030405060708ULL);
-    S2C_CHECK(received.crc8 == frame.back());
+    BCL_CHECK(received.chassis_imu_yaw == 1.5f);
+    BCL_CHECK(received.chassis_imu_omega == -2.0f);
+    BCL_CHECK(received.mark == 5);
+    BCL_CHECK(received.color == 1);
+    BCL_CHECK(received.tracking_switch == 1);
+    BCL_CHECK(received.gimbal_controllable == 2);
+    BCL_CHECK(received.crc8 == frame.back());
 
     serial.stopWorker();
     closePtyPair(pty);
@@ -148,7 +106,7 @@ void testMcuSendShortWriteFailure() {
         packet.pitch_torque = static_cast<float>(i);
         failed = !serial.sendData(packet);
     }
-    S2C_CHECK(failed);
+    BCL_CHECK(failed);
 
     serial.stopWorker();
     closePtyPair(pty);
@@ -170,9 +128,9 @@ void testMcuAdjacentFrameAfterCrcError() {
     combined.insert(combined.end(), good.begin(), good.end());
     writeAll(pty.master_fd, combined.data(), combined.size());
 
-    S2C_CHECK(waitFor([&] { return sink.size() >= 1; }, std::chrono::milliseconds(1000)));
-    S2C_CHECK(sink.size() == 1);
-    S2C_CHECK(sink.at(0).pitch_position == 1.5f);
+    BCL_CHECK(waitFor([&] { return sink.size() >= 1; }, std::chrono::milliseconds(1000)));
+    BCL_CHECK(sink.size() == 1);
+    BCL_CHECK(sink.at(0).pitch_position == 1.5f);
 
     serial.stopWorker();
     closePtyPair(pty);
@@ -194,8 +152,8 @@ void testMcuWrongDataSizeRejected() {
     raw[frame_length - 1] = com::CRC8_Check_Sum(raw, frame_length - 1);
     writeAll(pty.master_fd, raw, frame_length);
 
-    S2C_CHECK(!waitFor([&] { return sink.size() >= 1; }, std::chrono::milliseconds(200)));
-    S2C_CHECK(sink.size() == 0);
+    BCL_CHECK(!waitFor([&] { return sink.size() >= 1; }, std::chrono::milliseconds(200)));
+    BCL_CHECK(sink.size() == 0);
 
     serial.stopWorker();
     closePtyPair(pty);
@@ -212,13 +170,13 @@ void testMcuCrcFailureAndResync() {
 
     const auto first = makeMcuReceiveFrame(sampleMcuPacket(0.25f));
     writeAll(pty.master_fd, first.data(), first.size());
-    S2C_CHECK(waitFor([&] { return sink.size() >= 1; }, std::chrono::milliseconds(1000)));
+    BCL_CHECK(waitFor([&] { return sink.size() >= 1; }, std::chrono::milliseconds(1000)));
 
     // 破坏帧尾 CRC
     auto corrupted = makeMcuReceiveFrame(sampleMcuPacket(1.25f));
     corrupted.back() ^= 0xFF;
     writeAll(pty.master_fd, corrupted.data(), corrupted.size());
-    S2C_CHECK(!waitFor([&] { return sink.size() >= 2; }, std::chrono::milliseconds(200)));
+    BCL_CHECK(!waitFor([&] { return sink.size() >= 2; }, std::chrono::milliseconds(200)));
 
     // 垃圾字节（末两字节故意是前导的前两个字节）之后跟一帧合法数据
     const std::vector<uint8_t> junk = {0x00, 0x11, 0x22, 0x33, 0x44, 0x42, 0x52};
@@ -226,8 +184,8 @@ void testMcuCrcFailureAndResync() {
     std::vector<uint8_t> combined = junk;
     combined.insert(combined.end(), second.begin(), second.end());
     writeAll(pty.master_fd, combined.data(), combined.size());
-    S2C_CHECK(waitFor([&] { return sink.size() >= 2; }, std::chrono::milliseconds(1000)));
-    S2C_CHECK(sink.at(1).pitch_position == 2.25f);
+    BCL_CHECK(waitFor([&] { return sink.size() >= 2; }, std::chrono::milliseconds(1000)));
+    BCL_CHECK(sink.at(1).pitch_position == 2.25f);
 
     serial.stopWorker();
     closePtyPair(pty);
@@ -248,9 +206,9 @@ void testMcuMultipleFramesInOneWrite() {
     combined.insert(combined.end(), frame_b.begin(), frame_b.end());
     writeAll(pty.master_fd, combined.data(), combined.size());
 
-    S2C_CHECK(waitFor([&] { return sink.size() >= 2; }, std::chrono::milliseconds(1000)));
-    S2C_CHECK(sink.at(0).pitch_position == 0.1f);
-    S2C_CHECK(sink.at(1).pitch_position == 0.2f);
+    BCL_CHECK(waitFor([&] { return sink.size() >= 2; }, std::chrono::milliseconds(1000)));
+    BCL_CHECK(sink.at(0).pitch_position == 0.1f);
+    BCL_CHECK(sink.at(1).pitch_position == 0.2f);
 
     serial.stopWorker();
     closePtyPair(pty);
@@ -264,8 +222,8 @@ void testMcuSendFrame() {
         [](const com::mcu::ReceivePacket&) {}, false, pty.slave_path);
 
     com::mcu::SendPacket packet;
-    packet.friction_wheel_enable = 1;
-    packet.fire = 1;
+    packet.lens_heater_enable = 1;
+    packet.shutter_release = 1;
     packet.yaw_big_mode = com::mcu::AXIS_MODE_TORQUE_PLUS_PID;
     packet.yaw_big_target_position = 1.25;
     packet.yaw_big_target_velocity = -0.5f;
@@ -282,23 +240,23 @@ void testMcuSendFrame() {
     packet.pitch_target_position = 0.125f;
     packet.pitch_target_velocity = -1.25f;
     packet.pitch_torque = 3.0f;
-    packet.deform_control = 0x05;
+    packet.fold_control = 0x05;
     packet.displacement_target_velocity_x = 0.75f;
     packet.displacement_target_velocity_y = -1.5f;
     packet.displacement_target_velocity_yaw = 0.25f;
 
-    S2C_CHECK(serial.sendData(packet));
+    BCL_CHECK(serial.sendData(packet));
     const std::vector<uint8_t> sent =
         readWithTimeout(pty.master_fd, sizeof(packet), std::chrono::milliseconds(1000));
-    S2C_CHECK(sent.size() == sizeof(packet));
-    S2C_CHECK(sizeof(packet) == 77);
-    S2C_CHECK(sent[0] == 0x42);
-    S2C_CHECK(sent[1] == 0x52);
-    S2C_CHECK(sent[2] == com::mcu::PROTOCOL_VERSION);
-    S2C_CHECK(sent[3] == 72);
+    BCL_CHECK(sent.size() == sizeof(packet));
+    BCL_CHECK(sizeof(packet) == 77);
+    BCL_CHECK(sent[0] == 0x42);
+    BCL_CHECK(sent[1] == 0x52);
+    BCL_CHECK(sent[2] == com::mcu::PROTOCOL_VERSION);
+    BCL_CHECK(sent[3] == 72);
     const uint8_t crc = com::CRC8_Check_Sum(sent.data(), sent.size() - 1);
-    S2C_CHECK(sent.back() == crc);
-    S2C_CHECK(std::memcmp(sent.data(),
+    BCL_CHECK(sent.back() == crc);
+    BCL_CHECK(std::memcmp(sent.data(),
                           reinterpret_cast<const uint8_t*>(&packet),
                           sizeof(packet)) == 0);
 
@@ -328,29 +286,29 @@ void testImuReceiveAndSend() {
 
     const auto frame = makeImuReceiveFrame(packet);
     writeAll(pty.master_fd, frame.data(), frame.size());
-    S2C_CHECK(waitFor([&] { return sink.size() >= 1; }, std::chrono::milliseconds(1000)));
+    BCL_CHECK(waitFor([&] { return sink.size() >= 1; }, std::chrono::milliseconds(1000)));
 
     const com::imu::ReceivePacket received = sink.at(0);
-    S2C_CHECK(received.data_size == sizeof(packet) - 3 - 1 - 4);
-    S2C_CHECK(received.gx == 0.1f);
-    S2C_CHECK(received.gz == 0.3f);
-    S2C_CHECK(received.az == 9.81f);
-    S2C_CHECK(received.euler_yaw == 1.125);
-    S2C_CHECK(received.euler_pitch == -0.25);
-    S2C_CHECK(received.euler_roll == 0.0625);
-    S2C_CHECK(received.dt_one_tenth_ms == 1234);
+    BCL_CHECK(received.data_size == sizeof(packet) - 3 - 1 - 4);
+    BCL_CHECK(received.gx == 0.1f);
+    BCL_CHECK(received.gz == 0.3f);
+    BCL_CHECK(received.az == 9.81f);
+    BCL_CHECK(received.euler_yaw == 1.125);
+    BCL_CHECK(received.euler_pitch == -0.25);
+    BCL_CHECK(received.euler_roll == 0.0625);
+    BCL_CHECK(received.dt_one_tenth_ms == 1234);
 
     com::imu::SendPacket heartbeat;
-    S2C_CHECK(serial.sendData(heartbeat));
+    BCL_CHECK(serial.sendData(heartbeat));
     const std::vector<uint8_t> sent =
         readWithTimeout(pty.master_fd, sizeof(heartbeat), std::chrono::milliseconds(1000));
-    S2C_CHECK(sent.size() == sizeof(heartbeat));
-    S2C_CHECK(sent[0] == 0xA7);
-    S2C_CHECK(sent[1] == 0xB6);
-    S2C_CHECK(sent[2] == 0xC5);
-    S2C_CHECK(sent[3] == 0);
+    BCL_CHECK(sent.size() == sizeof(heartbeat));
+    BCL_CHECK(sent[0] == 0xA7);
+    BCL_CHECK(sent[1] == 0xB6);
+    BCL_CHECK(sent[2] == 0xC5);
+    BCL_CHECK(sent[3] == 0);
     const uint32_t crc = com::CRC32_Calculate(sent.data(), sent.size() - 4);
-    S2C_CHECK(std::memcmp(sent.data() + sent.size() - 4, &crc, 4) == 0);
+    BCL_CHECK(std::memcmp(sent.data() + sent.size() - 4, &crc, 4) == 0);
 
     serial.stopWorker();
     closePtyPair(pty);

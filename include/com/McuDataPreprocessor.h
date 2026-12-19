@@ -4,7 +4,7 @@
 
 #include <stdexcept>
 
-namespace s2c {
+namespace bcl {
 namespace com {
 
 // ============================================================================
@@ -25,7 +25,7 @@ public:
     //     编码器目标 = (客户端目标 - pitch_position_offset) / pitch_position_scale
     // 位置 PID 没有积分项与重力补偿，按发送方向直接标定会把稳态误差算进映射，
     // 因此只标定接收映射，发送方向由逆映射得到。
-    // 默认值为当前标定值，由 s2c_pitch_calibration 测定后写回。
+    // 默认值为当前标定值，由 bcl_pitch_calibration 测定后写回。
     float pitch_position_scale  = -0.99331875f;
     float pitch_position_offset = -0.08961275f;
 
@@ -58,4 +58,4 @@ public:
 };
 
 }  // namespace com
-}  // namespace s2c
+}  // namespace bcl

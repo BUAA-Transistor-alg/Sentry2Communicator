@@ -9,7 +9,7 @@ else
     BUILD_DIR="$ROOT/build"
 fi
 CONFIG="$ROOT/auto_launch/auto_launch.conf"
-BIN="$BUILD_DIR/s2c_serial_comm_server"
+BIN="$BUILD_DIR/bcl_serial_comm_server"
 SOCK="$BUILD_DIR/auto_launch_test.sock"
 LOG="$BUILD_DIR/auto_launch_test.log"
 WD=0
@@ -37,14 +37,14 @@ server_running() {
     for p in /proc/[0-9]*; do
         exe="$(readlink "$p/exe" 2>/dev/null)" || continue
         case "$exe" in
-            */s2c_serial_comm_server) return 0 ;;
+            */bcl_serial_comm_server) return 0 ;;
         esac
     done
     return 1
 }
 
 if server_running; then
-    echo "SKIP: 已有 s2c_serial_comm_server 进程在运行，跳过集成测试"
+    echo "SKIP: 已有 bcl_serial_comm_server 进程在运行，跳过集成测试"
     exit 77
 fi
 

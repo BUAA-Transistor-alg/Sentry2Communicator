@@ -12,27 +12,27 @@
 #include <chrono>
 #include <cstdint>
 
-namespace s2c {
+namespace bcl {
 namespace serial_comm {
 
 // ── 通信参数 ──
-constexpr const char* kDefaultShmName = "/s2c_serial_comm";
+constexpr const char* kDefaultShmName = "/bcl_serial_comm";
 constexpr double kSendRateHz = 300.0;            // 服务端向串口发送与发布快照的频率
-constexpr uint32_t kTargetCount = 6;             // 视觉向导航通信的目标列表长度
-constexpr uint32_t kPredictionPointCount = 10;   // 导航向视觉通信的预测序列长度
+constexpr uint32_t kTargetCount = 6;             // 相机检测向跟踪控制通信的目标列表长度
+constexpr uint32_t kPredictionPointCount = 10;   // 跟踪控制向相机检测通信的预测序列长度
 constexpr double kPredictionIntervalSeconds = 0.1;
 
 // ── 共享内存通道编号 ──
 // 获取通道: 服务端发布的完整快照（AllInfo）
-// 发送通道: 视觉写入、导航写入
+// 发送通道: 相机检测写入、跟踪控制写入
 constexpr uint32_t kAllInfoChannel = 0;
 constexpr uint32_t kVisWriteChannel = 0;
 constexpr uint32_t kNavWriteChannel = 1;
 
-// ── 火控 ──
-struct FireControlData {
-    uint8_t friction_wheel_enable;   // 摩擦轮开关
-    uint8_t fire;                    // 火控
+// ── 拍摄控制 ──
+struct CaptureControlData {
+    uint8_t lens_heater_enable;      // 镜头加热开关
+    uint8_t shutter_release;         // 快门触发
 };
 
 // ── 四个轴的控制量 ──
@@ -59,11 +59,11 @@ struct AxisControlData {
     float   pitch_torque;               // N·m
 };
 
-// ── 变形与底盘位移 ──
-struct DeformChassisData {
-    uint8_t deform_control;                   // 变形控制位：1 倒下 / 2 起立
+// ── 云台收拢与底盘位移 ──
+struct PlatformDriveData {
+    uint8_t fold_control;                     // 云台收拢控制位：1 收拢 / 2 展开
     // 底盘控制权：1 全部电控控制 / 2 交由上位机控制。
-    // 与 deform_control 相互独立，由导航侧判断后写入。
+    // 与 fold_control 相互独立，由跟踪控制侧判断后写入。
     uint8_t chassis_controllable{2};
     float   displacement_target_velocity_x;   // 底盘位移目标速度 x（m/s）
     float   displacement_target_velocity_y;   // 底盘位移目标速度 y（m/s）
@@ -72,29 +72,29 @@ struct DeformChassisData {
 
 // ── 服务端维护的、要发送给串口的全部数据 ──
 struct SerialSendData {
-    FireControlData  fire_control;
-    AxisControlData  axes;
-    DeformChassisData deform_chassis;
+    CaptureControlData capture_control;
+    AxisControlData    axes;
+    PlatformDriveData  platform_drive;
 };
 
-// ── 视觉向导航通信 ──
+// ── 相机检测向跟踪控制通信 ──
 struct TargetInfo {
     uint8_t recognized;      // 该类目标是否被识别到（0 / 1）
-    float   enemy_x;         // 敌方相对自身 x（m，导航坐标系）
-    float   enemy_y;         // 敌方相对自身 y（m，导航坐标系）
-    float   enemy_z;         // 敌方相对自身 z（m，导航坐标系）
+    float   bird_x;          // 鸟类相对自身 x（m，跟踪控制坐标系）
+    float   bird_y;          // 鸟类相对自身 y（m，跟踪控制坐标系）
+    float   bird_z;          // 鸟类相对自身 z（m，跟踪控制坐标系）
 };
 
 struct VisToNav {
-    uint8_t auto_aim_state;            // 自瞄当前状态编号（整份通信共用）
-    uint8_t target_id;                 // 瞄准目标编号（整份通信共用）
+    uint8_t tracking_state;            // 自动跟踪当前状态编号（整份通信共用）
+    uint8_t target_id;                 // 跟踪目标编号（整份通信共用）
     TargetInfo targets[kTargetCount];  // 固定长度 6 的目标列表
 };
 
-// ── 导航向视觉通信 ──
-enum class AutoAimMode : uint8_t {
-    kArmor = 0,       // 装甲板
-    kEnergyRune = 1,  // 能量机关
+// ── 跟踪控制向相机检测通信 ──
+enum class TrackingMode : uint8_t {
+    kSingleBird = 0,  // 单只鸟类
+    kFlock = 1,       // 群鸟飞行
 };
 
 struct PredictedState {
@@ -103,7 +103,7 @@ struct PredictedState {
 };
 
 struct NavToVision {
-    AutoAimMode auto_aim_mode;          // 自瞄模式选项（装甲板 / 能量机关）
+    TrackingMode tracking_mode;         // 跟踪模式选项（单只鸟类 / 群鸟飞行）
     uint8_t suggested_target_id;        // 建议的优先目标编号
     float current_velocity[3];          // 世界坐标系当前速度（m/s）
     float current_position[3];          // 世界坐标系当前位置（m）
@@ -120,40 +120,40 @@ struct ServerInfo {
     double send_rate_hz;             // sendLoop 实际帧率（Hz，滑动窗口统计）
     double last_mcu_receive_time;    // 上一次接收到电控消息的时间戳
     double last_imu_receive_time;    // 上一次接收到 IMU 消息的时间戳
-    double last_vision_write_time;   // 上一次视觉写入的时间戳（0 表示尚未收到）
-    double last_nav_write_time;      // 上一次导航写入的时间戳
+    double last_vision_write_time;   // 上一次相机检测写入的时间戳（0 表示尚未收到）
+    double last_nav_write_time;      // 上一次跟踪控制写入的时间戳
 };
 
-// ── 视觉写入: 串口发送内容（火控 + 四个轴）与视觉向导航通信 ──
+// ── 相机检测写入: 串口发送内容（拍摄控制 + 四个轴）与相机检测向跟踪控制通信 ──
 struct VisSerialWrite {
-    FireControlData fire_control;
+    CaptureControlData capture_control;
     AxisControlData axes;
 };
 
 struct VisWrite {
     VisSerialWrite serial;          // 写入串口发送内容部分
-    VisToNav vision_to_nav;         // 视觉向导航通信部分
+    VisToNav vision_to_nav;         // 相机检测向跟踪控制通信部分
 };
 
-// ── 导航写入: 串口发送内容（变形与底盘位移）与导航向视觉通信 ──
+// ── 跟踪控制写入: 串口发送内容（云台收拢与底盘位移）与跟踪控制向相机检测通信 ──
 struct NavSerialWrite {
-    DeformChassisData deform_chassis;
+    PlatformDriveData platform_drive;
 };
 
 struct NavWrite {
     NavSerialWrite serial;          // 写入串口发送内容部分
-    NavToVision nav_to_vision;      // 导航向视觉通信部分
+    NavToVision nav_to_vision;      // 跟踪控制向相机检测通信部分
 };
 
 // 本文件内容结构体的字段布局变化时，必须同步递增 ipc::kVersion
 // ── 客户端读取到的当前全部信息（6 个结构体）──
 struct AllInfo {
-    // 1. 服务端本轮实际要发给串口的请求值（processSend 之前；视觉写入超时保底已应用）
+    // 1. 服务端本轮实际要发给串口的请求值（processSend 之前；相机检测写入超时保底已应用）
     SerialSendData          send_data;
     com::mcu::ReceivePacket mcu_data;       // 2. 串口收到的最新电控数据（processReceive 之后；未收到前为默认值，用 server_info.last_mcu_receive_time 判断）
     com::imu::ReceivePacket imu_data;       // 3. 串口收到的最新 IMU 数据
-    VisToNav                vis_to_nav;     // 4. 视觉向导航通信内容
-    NavToVision             nav_to_vision;  // 5. 导航向视觉通信内容
+    VisToNav                vis_to_nav;     // 4. 相机检测向跟踪控制通信内容
+    NavToVision             nav_to_vision;  // 5. 跟踪控制向相机检测通信内容
     ServerInfo              server_info;    // 6. 服务端信息
 };
 
@@ -163,8 +163,8 @@ static_assert(sizeof(VisWrite) <= ipc::kMaxPayload, "VisWrite 超过 IPC 单条�
 static_assert(sizeof(NavWrite) <= ipc::kMaxPayload, "NavWrite 超过 IPC 单条请求上限");
 // kChannelCount 必须覆盖本文件使用的通道编号
 static_assert(ipc::kChannelCount > kAllInfoChannel, "kChannelCount 未覆盖 AllInfo 获取通道");
-static_assert(ipc::kChannelCount > kVisWriteChannel, "kChannelCount 未覆盖视觉写入通道");
-static_assert(ipc::kChannelCount > kNavWriteChannel, "kChannelCount 未覆盖导航写入通道");
+static_assert(ipc::kChannelCount > kVisWriteChannel, "kChannelCount 未覆盖相机检测写入通道");
+static_assert(ipc::kChannelCount > kNavWriteChannel, "kChannelCount 未覆盖跟踪控制写入通道");
 
 // steady_clock 时间点换算为秒数（double）
 inline double steadySeconds(std::chrono::steady_clock::time_point time) {
@@ -172,4 +172,4 @@ inline double steadySeconds(std::chrono::steady_clock::time_point time) {
 }
 
 }  // namespace serial_comm
-}  // namespace s2c
+}  // namespace bcl

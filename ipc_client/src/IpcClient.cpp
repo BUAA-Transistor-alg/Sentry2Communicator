@@ -11,7 +11,7 @@
 #include <cstring>
 #include <stdexcept>
 
-namespace s2c {
+namespace bcl {
 namespace ipc {
 
 namespace {
@@ -191,4 +191,4 @@ bool IpcClient::serverRunning() const {
 }
 
 }  // namespace ipc
-}  // namespace s2c
+}  // namespace bcl

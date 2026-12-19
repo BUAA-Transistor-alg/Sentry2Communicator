@@ -13,21 +13,21 @@ FrameRateCounter::FrameRateCounter(size_t window_size)
 void FrameRateCounter::tick() {
     using namespace std::chrono;
     auto now = steady_clock::now();
-    
+
     // 首次调用时不计算帧时间
     if (last_frame_time_.time_since_epoch().count() == 0) {
         last_frame_time_ = now;
         return;
     }
-    
+
     // 计算当前帧耗时（单位：秒）
     double frame_time = duration_cast<duration<double>>(now - last_frame_time_).count();
     last_frame_time_ = now;
-    
+
     // 更新滑动窗口
     frame_times_.push_back(frame_time);
     time_sum_ += frame_time;
-    
+
     // 移除超过窗口大小的旧数据
     while (frame_times_.size() > window_size_) {
         time_sum_ -= frame_times_.front();

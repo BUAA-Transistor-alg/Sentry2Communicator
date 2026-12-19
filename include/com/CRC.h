@@ -2,13 +2,13 @@
 //
 //   CRC8  : MCU 帧尾（查表法，初值 0xFF）
 //   CRC32 : IMU 帧尾（STM32 HAL 兼容，多项式 0x04C11DB7，按 32 位字计算）
-#ifndef S2C_COM_CRC_H
-#define S2C_COM_CRC_H
+#ifndef BCL_COM_CRC_H
+#define BCL_COM_CRC_H
 
 #include <stdint.h>
 #include <cstddef>
 
-namespace s2c {
+namespace bcl {
 namespace com {
 
 // CRC8 查表法表格声明
@@ -21,6 +21,6 @@ uint8_t CRC8_Check_Sum(const uint8_t *pchMessage, size_t dwLength);
 uint32_t CRC32_Calculate(const uint8_t* data, size_t length);
 
 }  // namespace com
-}  // namespace s2c
+}  // namespace bcl
 
-#endif // S2C_COM_CRC_H
+#endif // BCL_COM_CRC_H

@@ -1,7 +1,7 @@
 // IpcServer.hpp — 本机进程间通信服务端（共享内存 + 信号量）
 //
 // 用法:
-//   IpcServer server("/s2c_ipc");
+//   IpcServer server("/bcl_ipc");
 //   server.publish(kStatusChannel, status);                 // 设定客户端可获取的内容
 //   server.setHandler(kCommandChannel, [](const Command& c) { ... });  // 收到请求时回调
 //   server.start();                                         // 启动请求处理线程
@@ -26,12 +26,12 @@
 #include <thread>
 #include <type_traits>
 
-namespace s2c {
+namespace bcl {
 namespace ipc {
 
 class IpcServer {
 public:
-    static constexpr const char* kDefaultName = "/s2c_ipc";
+    static constexpr const char* kDefaultName = "/bcl_ipc";
 
     // 创建共享内存并初始化同步原语；同名共享内存已有服务端运行时抛异常
     explicit IpcServer(const std::string& name = kDefaultName);
@@ -100,4 +100,4 @@ private:
 };
 
 }  // namespace ipc
-}  // namespace s2c
+}  // namespace bcl

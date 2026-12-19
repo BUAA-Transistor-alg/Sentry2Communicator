@@ -1,7 +1,7 @@
 // CRC.cpp
 #include "CRC.h"
 
-namespace s2c {
+namespace bcl {
 namespace com {
 
 // CRC8查表法表格定义
@@ -72,4 +72,4 @@ uint32_t CRC32_Calculate(const uint8_t* data, size_t length) {
 }
 
 }  // namespace com
-}  // namespace s2c
+}  // namespace bcl

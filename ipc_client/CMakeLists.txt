@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 
 project(IpcClient
     VERSION 1.0.0
-    DESCRIPTION "Sentry2Communicator 本机进程间通信客户端与串口通信客户端（共享内存 + 信号量）"
+    DESCRIPTION "BirdCamLink 本机进程间通信客户端与串口通信客户端（共享内存 + 信号量）"
     LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)

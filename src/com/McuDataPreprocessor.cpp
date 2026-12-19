@@ -1,6 +1,6 @@
 #include "McuDataPreprocessor.h"
 
-namespace s2c {
+namespace bcl {
 namespace com {
 
 mcu::ReceivePacket McuDataPreprocessor::processReceive(const mcu::ReceivePacket& packet) {
@@ -43,4 +43,4 @@ mcu::SendPacket McuDataPreprocessor::processSend(const mcu::SendPacket& packet) 
 
 
 }  // namespace com
-}  // namespace s2c
+}  // namespace bcl

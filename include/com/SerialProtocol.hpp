@@ -19,8 +19,8 @@
 //       双向合计 ≈ 47.1 kB/s，460800(≈46.1 kB/s) 已经不够，默认使用 921600(≈92.2 kB/s)。
 //       电控上报频率更高时需重新评估，只需在本文件与电控侧各改一处。
 //
-#ifndef S2C_COM_SERIALPROTOCOL_HPP
-#define S2C_COM_SERIALPROTOCOL_HPP
+#ifndef BCL_COM_SERIALPROTOCOL_HPP
+#define BCL_COM_SERIALPROTOCOL_HPP
 
 #include <fcntl.h>
 #include <poll.h>
@@ -49,7 +49,7 @@
 #define SERIAL_BAUD_RATE B921600
 #endif
 
-namespace s2c {
+namespace bcl {
 namespace com {
 
 // 从函数指针类型提取返回值类型
@@ -566,6 +566,6 @@ void SerialProtocol<S, R, C, P, L>::timerThread() {
 }
 
 }  // namespace com
-}  // namespace s2c
+}  // namespace bcl
 
-#endif // S2C_COM_SERIALPROTOCOL_HPP
+#endif // BCL_COM_SERIALPROTOCOL_HPP

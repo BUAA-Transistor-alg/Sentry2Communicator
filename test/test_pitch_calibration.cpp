@@ -6,10 +6,10 @@
 // 验证:
 //   · 拟合得到的接收映射与模拟的真实映射一致
 //   · 标定期间每条指令都满足约定: pitch 位置模式且速度/力矩前馈为 0，其余三轴仅力矩
-//     且控制量为 0，火控关闭，底盘交给电控
+//     且控制量为 0，拍摄控制关闭，底盘交给电控
 //   · 拟合结果写回 McuDataPreprocessor 后，接收映射把编码器角度换算成测到的 IMU 角度，
 //     发送方向的逆映射把 IMU 角度换算回编码器角度
-//   · McuDataPreprocessor 的 pitch 位置映射默认值与改动前的行为一致，且发送方向是
+//   · McuDataPreprocessor 的 pitch 位置映射默认值与当前标定值一致，且发送方向是
 //     接收映射的逆映射
 #include "McuDataPreprocessor.h"
 #include "serial_comm/PitchCalibration.hpp"
@@ -29,7 +29,7 @@
 
 namespace {
 
-using namespace s2c;
+using namespace bcl;
 
 // 模拟的接收映射: imu_pitch = kTrueScale * 编码器 + kTrueOffset
 constexpr double kTrueScale = -0.985;
@@ -38,14 +38,14 @@ constexpr double kTrueOffset = -0.4321;
 constexpr auto kFeedbackPeriod = std::chrono::milliseconds(5);
 
 // 从 pty 主端读取标定程序发往电控的帧，记录最近一帧指令并按位置目标更新编码器
-class SimulatedRobot {
+class SimulatedDevice {
 public:
-    SimulatedRobot(int mcu_master_fd, int imu_master_fd)
+    SimulatedDevice(int mcu_master_fd, int imu_master_fd)
         : mcu_master_fd_(mcu_master_fd), imu_master_fd_(imu_master_fd)
         , mcu_thread_([this] { mcuLoop(); })
         , imu_thread_([this] { imuLoop(); }) {}
 
-    ~SimulatedRobot() { stop(); }
+    ~SimulatedDevice() { stop(); }
 
     void stop() {
         if (stop_.exchange(true)) return;
@@ -71,7 +71,7 @@ public:
 
 private:
     // 标定约定: pitch 位置模式且速度/力矩前馈为 0，其余三轴仅力矩且控制量为 0，
-    // 火控关闭，底盘交给电控
+    // 拍摄控制关闭，底盘交给电控
     static bool followsCalibrationContract(const com::mcu::SendPacket& packet) {
         return packet.pitch_mode == com::mcu::AXIS_MODE_TORQUE_PLUS_PID
             && packet.pitch_target_velocity == 0.0f
@@ -89,12 +89,12 @@ private:
             && packet.yaw_small_target_velocity == 0.0f
             && packet.yaw_small_torque == 0.0f
             && packet.chassis_controllable == 1
-            && packet.deform_control == 0
+            && packet.fold_control == 0
             && packet.displacement_target_velocity_x == 0.0f
             && packet.displacement_target_velocity_y == 0.0f
             && packet.displacement_target_velocity_yaw == 0.0f
-            && packet.friction_wheel_enable == 0
-            && packet.fire == 0;
+            && packet.lens_heater_enable == 0
+            && packet.shutter_release == 0;
     }
 
     void mcuLoop() {
@@ -175,8 +175,8 @@ private:
         packet.pitch_position = encoder_.load(std::memory_order_acquire);
         packet.pitch_velocity = 0.0f;
         packet.pitch_torque = 0.0f;
-        const std::vector<uint8_t> frame = s2c_test::makeMcuReceiveFrame(packet);
-        s2c_test::writeAll(mcu_master_fd_, frame.data(), frame.size());
+        const std::vector<uint8_t> frame = bcl_test::makeMcuReceiveFrame(packet);
+        bcl_test::writeAll(mcu_master_fd_, frame.data(), frame.size());
     }
 
     void imuLoop() {
@@ -184,8 +184,8 @@ private:
             com::imu::ReceivePacket packet{};
             packet.euler_pitch = kTrueScale * static_cast<double>(encoder_.load(std::memory_order_acquire))
                                  + kTrueOffset;
-            const std::vector<uint8_t> frame = s2c_test::makeImuReceiveFrame(packet);
-            s2c_test::writeAll(imu_master_fd_, frame.data(), frame.size());
+            const std::vector<uint8_t> frame = bcl_test::makeImuReceiveFrame(packet);
+            bcl_test::writeAll(imu_master_fd_, frame.data(), frame.size());
             std::this_thread::sleep_for(kFeedbackPeriod);
         }
     }
@@ -217,19 +217,19 @@ serial_comm::PitchCalibrator::Parameters fastParameters() {
 
 void testCalibration() {
     std::printf("[test] pitch 标定端到端\n");
-    s2c_test::PtyPair mcu_pty = s2c_test::makePtyPair();
-    s2c_test::PtyPair imu_pty = s2c_test::makePtyPair();
-    SimulatedRobot robot(mcu_pty.master_fd, imu_pty.master_fd);
+    bcl_test::PtyPair mcu_pty = bcl_test::makePtyPair();
+    bcl_test::PtyPair imu_pty = bcl_test::makePtyPair();
+    SimulatedDevice device(mcu_pty.master_fd, imu_pty.master_fd);
 
     serial_comm::PitchCalibrator calibrator(fastParameters(), mcu_pty.slave_path, imu_pty.slave_path);
-    S2C_CHECK(calibrator.mcuPortName() == mcu_pty.slave_path);
-    S2C_CHECK(calibrator.imuPortName() == imu_pty.slave_path);
+    BCL_CHECK(calibrator.mcuPortName() == mcu_pty.slave_path);
+    BCL_CHECK(calibrator.imuPortName() == imu_pty.slave_path);
     const serial_comm::PitchCalibrator::Result result = calibrator.run();
 
-    S2C_CHECK(std::fabs(result.receive_fit.slope - kTrueScale) < 5e-3);
-    S2C_CHECK(std::fabs(result.receive_fit.intercept - kTrueOffset) < 5e-3);
-    S2C_CHECK(result.receive_fit.r_squared > 0.999);
-    S2C_CHECK(!result.samples.empty());
+    BCL_CHECK(std::fabs(result.receive_fit.slope - kTrueScale) < 5e-3);
+    BCL_CHECK(std::fabs(result.receive_fit.intercept - kTrueOffset) < 5e-3);
+    BCL_CHECK(result.receive_fit.r_squared > 0.999);
+    BCL_CHECK(!result.samples.empty());
 
     // 拟合结果写回预处理器后，接收映射应把编码器角度换算成测到的 IMU 角度，
     // 发送方向（逆映射）应把 IMU 角度换算回编码器角度
@@ -237,43 +237,43 @@ void testCalibration() {
     fitted.pitch_position_scale = static_cast<float>(result.receive_fit.slope);
     fitted.pitch_position_offset = static_cast<float>(result.receive_fit.intercept);
     for (const serial_comm::PitchCalibrator::Sample& sample : result.samples) {
-        S2C_CHECK(s2c_test::nearlyEqual(fitted.pitchPositionFromRaw(sample.raw_pitch),
+        BCL_CHECK(bcl_test::nearlyEqual(fitted.pitchPositionFromRaw(sample.raw_pitch),
                                         sample.imu_pitch, 2e-3));
-        S2C_CHECK(s2c_test::nearlyEqual(fitted.pitchPositionToRaw(sample.imu_pitch),
+        BCL_CHECK(bcl_test::nearlyEqual(fitted.pitchPositionToRaw(sample.imu_pitch),
                                         sample.raw_pitch, 2e-3));
     }
 
     // 标定期间发送的指令: pitch 位置模式，目标速度与力矩为 0，其余三轴仅力矩且零力矩
-    const com::mcu::SendPacket command = robot.lastCommand();
-    S2C_CHECK(robot.commandCount() > 50);
-    S2C_CHECK(robot.contractViolations() == 0);
-    S2C_CHECK(command.pitch_mode == com::mcu::AXIS_MODE_TORQUE_PLUS_PID);
-    S2C_CHECK(command.pitch_target_velocity == 0.0f);
-    S2C_CHECK(command.pitch_torque == 0.0f);
-    S2C_CHECK(command.yaw_big_mode == com::mcu::AXIS_MODE_TORQUE_ONLY);
-    S2C_CHECK(command.roll_mode == com::mcu::AXIS_MODE_TORQUE_ONLY);
-    S2C_CHECK(command.yaw_small_mode == com::mcu::AXIS_MODE_TORQUE_ONLY);
-    S2C_CHECK(command.friction_wheel_enable == 0);
-    S2C_CHECK(command.fire == 0);
+    const com::mcu::SendPacket command = device.lastCommand();
+    BCL_CHECK(device.commandCount() > 50);
+    BCL_CHECK(device.contractViolations() == 0);
+    BCL_CHECK(command.pitch_mode == com::mcu::AXIS_MODE_TORQUE_PLUS_PID);
+    BCL_CHECK(command.pitch_target_velocity == 0.0f);
+    BCL_CHECK(command.pitch_torque == 0.0f);
+    BCL_CHECK(command.yaw_big_mode == com::mcu::AXIS_MODE_TORQUE_ONLY);
+    BCL_CHECK(command.roll_mode == com::mcu::AXIS_MODE_TORQUE_ONLY);
+    BCL_CHECK(command.yaw_small_mode == com::mcu::AXIS_MODE_TORQUE_ONLY);
+    BCL_CHECK(command.lens_heater_enable == 0);
+    BCL_CHECK(command.shutter_release == 0);
 
-    robot.stop();
-    s2c_test::closePtyPair(mcu_pty);
-    s2c_test::closePtyPair(imu_pty);
+    device.stop();
+    bcl_test::closePtyPair(mcu_pty);
+    bcl_test::closePtyPair(imu_pty);
 }
 
 void testPreprocessorDefaults() {
     std::printf("[test] pitch 位置映射默认值与逆映射\n");
     com::McuDataPreprocessor preprocessor;
-    S2C_CHECK(preprocessor.pitch_position_scale == -1.0f);
-    S2C_CHECK(preprocessor.pitch_position_offset == -0.127965f);
+    BCL_CHECK(preprocessor.pitch_position_scale == -0.99331875f);
+    BCL_CHECK(preprocessor.pitch_position_offset == -0.08961275f);
 
-    // 与改动前的映射行为一致: 接收与发送都等于 -(角度) - 0.127965
-    S2C_CHECK(s2c_test::nearlyEqual(preprocessor.pitchPositionFromRaw(0.5f), -0.627965, 1e-6));
-    S2C_CHECK(s2c_test::nearlyEqual(preprocessor.pitchPositionToRaw(0.5f), -0.627965, 1e-6));
+    // 当前标定映射: 接收 = scale * 角度 + offset，发送取逆映射
+    BCL_CHECK(bcl_test::nearlyEqual(preprocessor.pitchPositionFromRaw(0.5f), -0.586272125, 1e-6));
+    BCL_CHECK(bcl_test::nearlyEqual(preprocessor.pitchPositionToRaw(0.5f), -0.593578597, 1e-6));
 
     // 发送方向是接收映射的逆映射
     for (const float raw : {-0.7f, -0.2f, 0.1f, 0.6f}) {
-        S2C_CHECK(s2c_test::nearlyEqual(
+        BCL_CHECK(bcl_test::nearlyEqual(
             preprocessor.pitchPositionToRaw(preprocessor.pitchPositionFromRaw(raw)), raw, 1e-6));
     }
 
@@ -283,49 +283,48 @@ void testPreprocessorDefaults() {
     receive.pitch_velocity = 2.0f;
     receive.pitch_torque = 0.5f;
     const com::mcu::ReceivePacket processed = preprocessor.processReceive(receive);
-    S2C_CHECK(s2c_test::nearlyEqual(processed.pitch_position, -0.377965, 1e-6));
-    S2C_CHECK(s2c_test::nearlyEqual(processed.pitch_velocity, -2.0, 1e-6));
-    S2C_CHECK(s2c_test::nearlyEqual(processed.pitch_torque, -0.5 * 3.992 / 4.0, 1e-6));
+    BCL_CHECK(bcl_test::nearlyEqual(processed.pitch_position, -0.3379424375, 1e-6));
+    BCL_CHECK(bcl_test::nearlyEqual(processed.pitch_velocity, -1.9866375, 1e-6));
+    BCL_CHECK(bcl_test::nearlyEqual(processed.pitch_torque, -0.5 * 3.992 / 4.0, 1e-6));
 
     // 发送包映射: 位置取逆映射，速度按 scale 映射
     com::mcu::SendPacket send{};
     send.pitch_target_position = 0.25f;
     send.pitch_target_velocity = 2.0f;
     const com::mcu::SendPacket sent = preprocessor.processSend(send);
-    S2C_CHECK(s2c_test::nearlyEqual(sent.pitch_target_position, -0.377965, 1e-6));
-    S2C_CHECK(s2c_test::nearlyEqual(sent.pitch_target_velocity, -2.0, 1e-6));
+    BCL_CHECK(bcl_test::nearlyEqual(sent.pitch_target_position, -0.3418970497, 1e-6));
+    BCL_CHECK(bcl_test::nearlyEqual(sent.pitch_target_velocity, -2.013452379, 1e-6));
 
-    // 用非 ±1 的尺度验证发送方向确实是逆映射（默认 scale=-1 时接收映射自逆，
-    // 只靠默认值无法区分"取逆"与"再取一次接收映射"）
+    // 用非 ±1 的尺度验证发送方向确实是逆映射（只靠默认值不足以区分"取逆"与"再取一次接收映射"）
     com::McuDataPreprocessor affine;
     affine.pitch_position_scale = -0.985f;
     affine.pitch_position_offset = -0.4321f;
     for (const float client_angle : {-0.8f, -0.1f, 0.2f}) {
         const float raw_angle = affine.pitchPositionToRaw(client_angle);
-        S2C_CHECK(s2c_test::nearlyEqual(
+        BCL_CHECK(bcl_test::nearlyEqual(
             raw_angle,
             (client_angle - affine.pitch_position_offset) / affine.pitch_position_scale, 1e-6));
-        S2C_CHECK(s2c_test::nearlyEqual(
+        BCL_CHECK(bcl_test::nearlyEqual(
             affine.pitchPositionFromRaw(raw_angle), client_angle, 1e-6));
     }
     com::mcu::SendPacket affine_send{};
     affine_send.pitch_target_position = -0.1f;
     affine_send.pitch_target_velocity = 0.3f;
     const com::mcu::SendPacket affine_sent = affine.processSend(affine_send);
-    S2C_CHECK(s2c_test::nearlyEqual(
+    BCL_CHECK(bcl_test::nearlyEqual(
         affine_sent.pitch_target_position,
         (-0.1f - affine.pitch_position_offset) / affine.pitch_position_scale, 1e-6));
-    S2C_CHECK(s2c_test::nearlyEqual(
+    BCL_CHECK(bcl_test::nearlyEqual(
         affine_sent.pitch_target_velocity,
         0.3f / affine.pitch_position_scale, 1e-6));
     com::mcu::ReceivePacket affine_receive{};
     affine_receive.pitch_position = 0.5f;
     affine_receive.pitch_velocity = 0.3f;
     const com::mcu::ReceivePacket affine_processed = affine.processReceive(affine_receive);
-    S2C_CHECK(s2c_test::nearlyEqual(
+    BCL_CHECK(bcl_test::nearlyEqual(
         affine_processed.pitch_position,
         affine.pitch_position_scale * 0.5f + affine.pitch_position_offset, 1e-6));
-    S2C_CHECK(s2c_test::nearlyEqual(
+    BCL_CHECK(bcl_test::nearlyEqual(
         affine_processed.pitch_velocity, affine.pitch_position_scale * 0.3f, 1e-6));
 }
 

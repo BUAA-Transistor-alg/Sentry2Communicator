@@ -13,7 +13,7 @@
 #include <stdexcept>
 #include <system_error>
 
-namespace s2c {
+namespace bcl {
 namespace ipc {
 
 namespace {
@@ -353,4 +353,4 @@ IpcServer::Stats IpcServer::stats() const {
 }
 
 }  // namespace ipc
-}  // namespace s2c
+}  // namespace bcl

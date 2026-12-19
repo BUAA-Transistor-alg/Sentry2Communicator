@@ -2,17 +2,17 @@
 //
 // 直接使用串口通信器打开电控与 IMU 串口，收发原始协议包：读到的电控编码器角度与
 // IMU 欧拉角都未经 McuDataPreprocessor 处理。运行前必须停止串口通信服务端
-// （s2c_serial_comm_server）与视觉程序，串口由本程序独占。
+// （bcl_serial_comm_server）与相机检测程序，串口由本程序独占。
 //
 // 程序以位置模式指定 pitch 目标，按斜坡 + 停稳方式采样，拟合接收映射，并把结果
 // 打印成可直接替换 McuDataPreprocessor 默认值的片段；发送方向使用接收映射的逆映射。
 // 采样参数内嵌在 include/serial_comm/PitchCalibration.hpp 的 Parameters 默认值里。
 //
-// 运行: ./build/s2c_pitch_calibration [--mcu-port <设备节点>] [--imu-port <设备节点>]
+// 运行: ./build/bcl_pitch_calibration [--mcu-port <设备节点>] [--imu-port <设备节点>]
 //       默认按 USB iProduct 筛选串口；给出设备节点时跳过筛选直接打开。
 //
 // 运行前提:
-//   · 串口通信服务端与视觉程序已停止
+//   · 串口通信服务端与相机检测程序已停止
 //   · 云台控制权在上位机
 //   · 目标范围对应的实际位置在机械限位以内
 #include "serial_comm/PitchCalibration.hpp"
@@ -38,7 +38,7 @@ int main(int argc, char** argv) {
         }
     }
 
-    const s2c::serial_comm::PitchCalibrator::Parameters parameters{};
+    const bcl::serial_comm::PitchCalibrator::Parameters parameters{};
     std::printf("pitch 轴位置映射标定程序\n");
     std::printf("  目标范围: [%.6f, %.6f] rad\n",
                 static_cast<double>(parameters.target_min),
@@ -50,14 +50,14 @@ int main(int argc, char** argv) {
                 parameters.post_sample_seconds);
     std::printf("  指令下发周期: %.3f s\n", parameters.command_period_seconds);
 
-    s2c::serial_comm::PitchCalibrator calibrator(parameters, mcu_port, imu_port);
+    bcl::serial_comm::PitchCalibrator calibrator(parameters, mcu_port, imu_port);
     const std::string selected_mcu = calibrator.mcuPortName();
     const std::string selected_imu = calibrator.imuPortName();
     std::printf("  电控串口: %s\n", selected_mcu.empty() ? "<未选中>" : selected_mcu.c_str());
     std::printf("  IMU 串口: %s\n", selected_imu.empty() ? "<未选中>" : selected_imu.c_str());
 
-    const s2c::serial_comm::PitchCalibrator::Result result = calibrator.run();
-    const s2c::serial_comm::PitchCalibrator::Fit& fit = result.receive_fit;
+    const bcl::serial_comm::PitchCalibrator::Result result = calibrator.run();
+    const bcl::serial_comm::PitchCalibrator::Fit& fit = result.receive_fit;
 
     std::printf("\n========== 拟合结果 ==========\n");
     std::printf("  接收映射（编码器原始角度 → 客户端 pitch 角度）:\n");

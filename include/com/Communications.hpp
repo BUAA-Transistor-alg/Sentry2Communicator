@@ -3,15 +3,15 @@
 // McuCommunication : 与电控（MCU）通信，CRC8，前导 0x42 0x52 0x04
 // ImuCommunication : 与大 yaw 上的 IMU 通信，CRC32，前导 0xA7 0xB6 0xC5
 //
-// RobotCommunication 组合: 两个串口 + McuDataPreprocessor
+// DeviceCommunication 组合: 两个串口 + McuDataPreprocessor
 //   - MCU 回调里经预处理器后缓存"处理前 / 处理后"两份包（处理后包由 McuDataPreprocessor 映射）
 //   - IMU 回调里缓存最新包（IMU 固定在大 yaw 转子，可信、高频）
 //
-// 端口筛选: iProduct 为 AutoAim_IMU_Com 的给 IMU，其余非空 iProduct 给 MCU；
+// 端口筛选: iProduct 为 BirdCam_IMU_Com 的给 IMU，其余非空 iProduct 给 MCU；
 // 读不到 iProduct 的端口不参与筛选。
 //           构造时可显式指定两个设备节点（跳过筛选），供现场固定端口与自测使用。
-#ifndef S2C_COM_COMMUNICATIONS_HPP
-#define S2C_COM_COMMUNICATIONS_HPP
+#ifndef BCL_COM_COMMUNICATIONS_HPP
+#define BCL_COM_COMMUNICATIONS_HPP
 
 #include "SerialProtocol.hpp"
 #include "serial_comm/SerialCommProtocol.hpp"
@@ -20,16 +20,16 @@
 #include <string>
 #include <mutex>
 
-namespace s2c {
+namespace bcl {
 namespace com {
 
 // ── 端口筛选函数 ──
 inline bool mcuPortSelector(const std::string& product_info) {
     // 读不到 USB iProduct 时返回空串，不能把这种端口当作电控端口
-    return !product_info.empty() && product_info != "AutoAim_IMU_Com";
+    return !product_info.empty() && product_info != "BirdCam_IMU_Com";
 }
 inline bool imuPortSelector(const std::string& product_info) {
-    return product_info == "AutoAim_IMU_Com";
+    return product_info == "BirdCam_IMU_Com";
 }
 
 // ── 具体通信类型别名 ──
@@ -50,9 +50,9 @@ using ImuCommunication = SerialProtocol<
 >;
 
 // ============================================================================
-// RobotCommunication — 组合 MCU 与 IMU 通信与数据预处理
+// DeviceCommunication — 组合 MCU 与 IMU 通信与数据预处理
 // ============================================================================
-class RobotCommunication {
+class DeviceCommunication {
 public:
     // 显式端口: 字段为空串表示该串口仍按 USB iProduct 筛选
     struct PortNames {
@@ -73,7 +73,7 @@ public:
         imu::ReceivePacket raw_imu_packet{};
     };
 
-    explicit RobotCommunication(const PortNames& ports = PortNames{})
+    explicit DeviceCommunication(const PortNames& ports = PortNames{})
         : mcu_serial_([this](const mcu::ReceivePacket& pkt) { onMcuReceive(pkt); }, false, ports.mcu)
         , imu_serial_([this](const imu::ReceivePacket& pkt) { onImuReceive(pkt); }, false, ports.imu)
     {
@@ -81,7 +81,7 @@ public:
         imu_serial_.startWorker();
     }
 
-    ~RobotCommunication() {
+    ~DeviceCommunication() {
         mcu_serial_.stopWorker();
         imu_serial_.stopWorker();
     }
@@ -170,6 +170,6 @@ private:
 };
 
 }  // namespace com
-}  // namespace s2c
+}  // namespace bcl
 
-#endif // S2C_COM_COMMUNICATIONS_HPP
+#endif // BCL_COM_COMMUNICATIONS_HPP

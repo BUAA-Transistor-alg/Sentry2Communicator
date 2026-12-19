@@ -29,12 +29,12 @@
 #include <string>
 #include <type_traits>
 
-namespace s2c {
+namespace bcl {
 namespace ipc {
 
 class IpcClient {
 public:
-    static constexpr const char* kDefaultName = "/s2c_ipc";
+    static constexpr const char* kDefaultName = "/bcl_ipc";
 
     // 记录共享内存名字；服务端未启动时不影响构造，调用时自动尝试附加
     explicit IpcClient(const std::string& name = kDefaultName);
@@ -74,4 +74,4 @@ private:
 };
 
 }  // namespace ipc
-}  // namespace s2c
+}  // namespace bcl

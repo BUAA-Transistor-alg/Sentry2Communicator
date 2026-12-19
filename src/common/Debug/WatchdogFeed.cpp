@@ -132,7 +132,7 @@ bool WatchdogFeed::tryConnect() {
 
 void WatchdogFeed::sendFeed(std::uint64_t seq, std::uint64_t frames) {
     char buf[128];
-    const int n = std::snprintf(buf, sizeof(buf), "S2C-WD/1 FEED seq=%llu frames=%llu\n",
+    const int n = std::snprintf(buf, sizeof(buf), "BCL-WD/1 FEED seq=%llu frames=%llu\n",
                                 static_cast<unsigned long long>(seq),
                                 static_cast<unsigned long long>(frames));
     if (n <= 0 || static_cast<std::size_t>(n) >= sizeof(buf)) return;
