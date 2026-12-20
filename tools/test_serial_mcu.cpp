@@ -55,6 +55,11 @@ void onReceive(const com::mcu::ReceivePacket& packet) {
     printAxes(packet);
     std::cout << "  chassis_imu_yaw:    " << packet.chassis_imu_yaw << std::endl;
     std::cout << "  chassis_imu_omega:  " << packet.chassis_imu_omega << " rad/s" << std::endl;
+    std::cout << "  chassis_imu_omega3: [" << packet.chassis_imu_omega_x << ", "
+              << packet.chassis_imu_omega_y << ", " << packet.chassis_imu_omega_z << "] rad/s" << std::endl;
+    std::cout << "  chassis_imu_quat:   [" << packet.chassis_imu_quaternion_w << ", "
+              << packet.chassis_imu_quaternion_x << ", " << packet.chassis_imu_quaternion_y << ", "
+              << packet.chassis_imu_quaternion_z << "]" << std::endl;
     std::cout << "  mark:               " << static_cast<int>(packet.mark) << std::endl;
     std::cout << "  color:              " << static_cast<int>(packet.color) << std::endl;
     std::cout << "  tracking_switch:    " << static_cast<int>(packet.tracking_switch) << std::endl;

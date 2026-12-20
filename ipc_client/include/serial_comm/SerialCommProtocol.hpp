@@ -11,7 +11,7 @@ namespace com {
 
 // ============================================================================
 // MCU（电控）通信协议 —— 帧格式: [前导 3B][data_size 1B][payload data_size B][CRC8 1B]
-// 前导: 0x42 0x52 0x04
+// 前导: 0x42 0x52 0x05
 //
 // 设计要点:
 //   - 四个关节（大 yaw、roll、小 yaw、pitch）各自独立的模式位、目标位置、目标速度、力矩
@@ -25,7 +25,8 @@ namespace com {
 //     大 yaw / pitch 的方向翻转、pitch 与小 yaw 的位置偏置、四轴力矩缩放；
 //     yaw 轴的角度换算（编码器计数 → 弧度、多圈累计）由电控完成
 //   - 接收包携带四个关节的位置、速度、实际使用的控制力矩与电机温度，
-//     并携带对焦距离与一段保留遥测数据（不参与控制）
+//     并携带对焦距离、底盘 IMU 的原有单轴字段、完整三轴角速度与姿态四元数，
+//     以及一段保留遥测数据（不参与控制）
 //   - **反馈通道的更新率并不一致**:
 //       * 小 yaw / roll / pitch 编码器（MCU1 直控）: 每帧都是新值（实时可信）
 //       * 大 yaw 反馈、底盘 IMU（MCU2）: **更新率低且间隔不规则**；两次更新之间
@@ -37,7 +38,7 @@ namespace mcu {
 constexpr size_t PREAMBLE_SIZE = 3;
 
 // 协议版本
-constexpr uint8_t PROTOCOL_VERSION = 0x04;
+constexpr uint8_t PROTOCOL_VERSION = 0x05;
 
 // ── 关节控制模式 ──
 enum AxisMode : uint8_t {
@@ -110,16 +111,24 @@ struct ReceivePacket
     float   pitch_velocity;             // rad/s
     float   pitch_torque;               // N·m
     uint8_t pitch_temperature;          // ℃
-    // ── 底盘 IMU（底盘自身姿态，用于底盘旋转补偿）──
-    float   chassis_imu_yaw;            // rad
-    float   chassis_imu_omega;          // rad/s
+    // ── 底盘 IMU 原有单轴字段 ──
+    float   chassis_imu_yaw;            // rad，原有 yaw
+    float   chassis_imu_omega;          // rad/s，原有 yaw 角速度
+    // ── 底盘 IMU 完整数据（暂不参与控制）──
+    float   chassis_imu_omega_x;        // rad/s，底盘本体系 x 轴角速度
+    float   chassis_imu_omega_y;        // rad/s，底盘本体系 y 轴角速度
+    float   chassis_imu_omega_z;        // rad/s，底盘本体系 z 轴角速度
+    float   chassis_imu_quaternion_w;   // 姿态四元数 (w, x, y, z)，世界系
+    float   chassis_imu_quaternion_x;
+    float   chassis_imu_quaternion_y;
+    float   chassis_imu_quaternion_z;
     // ── 状态 ──
     uint8_t mark;                       // 递增标志位
     uint8_t color;                      // 颜色标记
     uint8_t tracking_switch;            // 电控跟踪开关
     uint8_t gimbal_controllable;        // 云台控制权：1 全部电控控制 / 2 交由上位机控制
-    // ── 保留遥测数据段（166 字节，不参与控制）──
-    uint8_t reserved_telemetry[166];
+    // ── 保留遥测数据段（138 字节，不参与控制）──
+    uint8_t reserved_telemetry[138];
     uint8_t crc8;
 };
 #pragma pack(pop)
@@ -152,10 +161,18 @@ static_assert(offsetof(ReceivePacket, roll_position) == 25, "偏移变化");
 static_assert(offsetof(ReceivePacket, yaw_small_position) == 38, "偏移变化");
 static_assert(offsetof(ReceivePacket, pitch_position) == 51, "偏移变化");
 static_assert(offsetof(ReceivePacket, chassis_imu_yaw) == 64, "偏移变化");
-static_assert(offsetof(ReceivePacket, mark) == 72, "偏移变化");
-static_assert(offsetof(ReceivePacket, tracking_switch) == 74, "偏移变化");
-static_assert(offsetof(ReceivePacket, gimbal_controllable) == 75, "偏移变化");
-static_assert(offsetof(ReceivePacket, reserved_telemetry) == 76, "偏移变化");
+static_assert(offsetof(ReceivePacket, chassis_imu_omega) == 68, "偏移变化");
+static_assert(offsetof(ReceivePacket, chassis_imu_omega_x) == 72, "偏移变化");
+static_assert(offsetof(ReceivePacket, chassis_imu_omega_y) == 76, "偏移变化");
+static_assert(offsetof(ReceivePacket, chassis_imu_omega_z) == 80, "偏移变化");
+static_assert(offsetof(ReceivePacket, chassis_imu_quaternion_w) == 84, "偏移变化");
+static_assert(offsetof(ReceivePacket, chassis_imu_quaternion_x) == 88, "偏移变化");
+static_assert(offsetof(ReceivePacket, chassis_imu_quaternion_y) == 92, "偏移变化");
+static_assert(offsetof(ReceivePacket, chassis_imu_quaternion_z) == 96, "偏移变化");
+static_assert(offsetof(ReceivePacket, mark) == 100, "偏移变化");
+static_assert(offsetof(ReceivePacket, tracking_switch) == 102, "偏移变化");
+static_assert(offsetof(ReceivePacket, gimbal_controllable) == 103, "偏移变化");
+static_assert(offsetof(ReceivePacket, reserved_telemetry) == 104, "偏移变化");
 static_assert(offsetof(ReceivePacket, crc8) == 242, "偏移变化");
 
 } // namespace mcu

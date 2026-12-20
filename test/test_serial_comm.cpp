@@ -214,6 +214,13 @@ com::mcu::ReceivePacket makeMcuSample() {
     packet.pitch_temperature = 46;
     packet.chassis_imu_yaw = 1.25f;
     packet.chassis_imu_omega = -0.5f;
+    packet.chassis_imu_omega_x = 0.15f;
+    packet.chassis_imu_omega_y = -0.25f;
+    packet.chassis_imu_omega_z = -0.5f;
+    packet.chassis_imu_quaternion_w = 0.9f;
+    packet.chassis_imu_quaternion_x = 0.1f;
+    packet.chassis_imu_quaternion_y = -0.2f;
+    packet.chassis_imu_quaternion_z = 0.3f;
     packet.mark = 9;
     packet.color = 1;
     packet.tracking_switch = 1;

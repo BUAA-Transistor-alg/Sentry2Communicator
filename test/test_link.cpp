@@ -37,6 +37,13 @@ com::mcu::ReceivePacket sampleMcuPacket(float pitch_position) {
     packet.pitch_temperature = 46;
     packet.chassis_imu_yaw = 1.5f;
     packet.chassis_imu_omega = -2.0f;
+    packet.chassis_imu_omega_x = 0.75f;
+    packet.chassis_imu_omega_y = -1.25f;
+    packet.chassis_imu_omega_z = -2.0f;
+    packet.chassis_imu_quaternion_w = 0.5f;
+    packet.chassis_imu_quaternion_x = -0.5f;
+    packet.chassis_imu_quaternion_y = 0.5f;
+    packet.chassis_imu_quaternion_z = 0.5f;
     packet.mark = 5;
     packet.color = 1;
     packet.tracking_switch = 1;
@@ -83,6 +90,13 @@ void testMcuReceiveValidFrame() {
     // 底盘 IMU 与状态位
     BCL_CHECK(received.chassis_imu_yaw == 1.5f);
     BCL_CHECK(received.chassis_imu_omega == -2.0f);
+    BCL_CHECK(received.chassis_imu_omega_x == 0.75f);
+    BCL_CHECK(received.chassis_imu_omega_y == -1.25f);
+    BCL_CHECK(received.chassis_imu_omega_z == -2.0f);
+    BCL_CHECK(received.chassis_imu_quaternion_w == 0.5f);
+    BCL_CHECK(received.chassis_imu_quaternion_x == -0.5f);
+    BCL_CHECK(received.chassis_imu_quaternion_y == 0.5f);
+    BCL_CHECK(received.chassis_imu_quaternion_z == 0.5f);
     BCL_CHECK(received.mark == 5);
     BCL_CHECK(received.color == 1);
     BCL_CHECK(received.tracking_switch == 1);
